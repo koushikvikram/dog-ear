@@ -2,32 +2,55 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase.js'
 import {
   AddBookCard, AppShell, BookCard, Button, Chip, Container, EmptyState, ErrorText, Eyebrow, Field, ScrollArea,
-  SearchField, Select, TextInput,
+  SearchField, Select, SelectRow, SwatchRow, TextInput,
 } from '../design-system/index.js'
 import { ago, go, opened, useToast, useToastPlacement } from '../util.jsx'
 import { usePlatform } from '../ui/usePlatform.js'
 import { AccountMenu, TopRow } from '../ui/chrome.jsx'
 import { ConfirmDialog, FormOverlay } from '../ui/overlays.jsx'
-import { STATUS_COLORS, coverColor } from '../ui/palette.js'
+import { COVER_COLORS, STATUS_COLORS, collectionColor, coverColor } from '../ui/palette.js'
+import { useDraftNames } from '../components/Highlights.jsx'
+import { useCollections } from './useCollections.js'
 
 const STATUSES = ['Reading', 'Finished', 'Paused']
+const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many)
+const idsOf = b => b.collection_ids || []
+const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x))
+const toggle = (list, id) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id])
+
+// The collection being viewed ('all', 'none' or a collection id) is kept, so coming back from a book returns to it.
+const VIEW = 'dogear.collection'
+const readView = () => { try { return localStorage.getItem(VIEW) || 'all' } catch { return 'all' } }
+const keepView = v => { try { localStorage.setItem(VIEW, v) } catch { /* private mode */ } }
 
 export default function Library() {
   const platform = usePlatform(), m = platform === 'mobile'
   const [books, setBooks] = useState(null)
   const [hidden, setHidden] = useState([])       // ids soft-deleted this session (shown hidden until purge)
   const [q, setQ] = useState(''), [status, setStatus] = useState('all'), [sort, setSort] = useState('recent')
+  const [view, setViewState] = useState(readView)
   const [form, setForm] = useState(null)         // {} new | { book } edit
+  const [panel, setPanel] = useState(null)       // 'collections' | 'add'
   const [del, setDel] = useState(null)
   const [err, setErr] = useState('')
   const toast = useToast()
+  const col = useCollections(books, setBooks)
+  const loadCols = col.load
   useToastPlacement(m ? 'mobile' : 'fixed')
+  const setView = v => { setViewState(v); keepView(v) }
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('library_books')
+    const [{ data, error }] = await Promise.all([supabase.rpc('library_books'), loadCols()])
     if (error) setErr('Could not load your books. Check your connection and reload.'); else { setErr(''); setBooks(data) }
-  }, [])
+  }, [loadCols])
   useEffect(() => { load() }, [load])
+
+  // A collection that no longer exists (deleted here or on another device) falls back to All books.
+  const cur = col.cols.find(c => c.id === view)
+  useEffect(() => {
+    const noneOk = view === 'none' && col.ok && col.cols.length > 0
+    if (col.loaded && view !== 'all' && !noneOk && !cur) setView('all')
+  }, [col.loaded, col.ok, col.cols.length, cur, view])  // eslint-disable-line
 
   async function remove(b) {
     setDel(null)
@@ -45,11 +68,43 @@ export default function Library() {
 
   const all = (books || []).filter(b => !hidden.includes(b.id))
   const ql = q.trim().toLowerCase()
+  const inView = b => view === 'all' || (view === 'none' ? idsOf(b).length === 0 : idsOf(b).includes(view))
+  // The card lists the book's collections in the same order as the chip row.
+  const cardCols = b => col.cols.filter(c => idsOf(b).includes(c.id)).map(c => ({ name: c.name, color: collectionColor(c.color_index) }))
   const shown = all
-    .filter(b => (status === 'all' || b.status === status) && (!ql || b.title.toLowerCase().includes(ql) || (b.author || '').toLowerCase().includes(ql)))
+    .filter(b => inView(b) && (status === 'all' || b.status === status) && (!ql || b.title.toLowerCase().includes(ql) || (b.author || '').toLowerCase().includes(ql)))
     .sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title) : new Date(b.last_opened_at) - new Date(a.last_opened_at))
   const empty = books && all.length === 0
-  const chip = (id, label, cur, set) => <Chip key={id} size={m ? 'touch' : 'md'} selected={cur === id} onClick={() => set(id)}>{label}</Chip>
+  const inCol = id => all.filter(b => idsOf(b).includes(id)).length
+  const loose = all.filter(b => idsOf(b).length === 0).length
+  const viewCount = all.filter(inView).length
+  const size = m ? 'touch' : 'md'
+  const chip = (id, label, cur, set) => <Chip key={id} size={size} selected={cur === id} onClick={() => set(id)}>{label}</Chip>
+  const rowStyle = m ? { width: '100%', alignItems: 'center' } : { alignItems: 'center' }
+
+  const collections = col.ok && books && !empty && (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-12)', marginBottom: 'var(--space-16)' }}>
+      <div role="group" aria-label="Collections" className={m ? 'app-chips-scroll' : 'app-wrap'} style={rowStyle}>
+        {!m && <Eyebrow as="span" style={{ marginRight: 4 }}>Collections</Eyebrow>}
+        <Chip size={size} selected={view === 'all'} onClick={() => setView('all')}>All books</Chip>
+        {col.cols.map(c => (
+          <Chip key={c.id} size={size} selected={view === c.id} dot={collectionColor(c.color_index)} count={inCol(c.id)} onClick={() => setView(c.id)}>{c.name}</Chip>
+        ))}
+        {col.cols.length > 0 && (loose > 0 || view === 'none') && (
+          <Chip size={size} selected={view === 'none'} count={loose} onClick={() => setView('none')}>Not in a collection</Chip>
+        )}
+        <Chip size={size} add onClick={() => setPanel('collections')} aria-label={col.cols.length ? 'Manage collections' : 'New collection'}>
+          {col.cols.length ? (m ? '+ Manage' : '+ Manage collections') : '+ New collection'}
+        </Chip>
+      </div>
+      {cur && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>{plural(viewCount, 'book')} in <b style={{ color: 'var(--text)' }}>{cur.name}</b></span>
+          <Button variant="subtle" platform={platform} icon="plus" onClick={() => setPanel('add')}>Add books</Button>
+        </div>
+      )}
+    </div>
+  )
 
   const body = (
     <>
@@ -66,6 +121,7 @@ export default function Library() {
         </div>
         <Button icon="plus" onClick={() => setForm({})}>New book</Button>
       </div>
+      {collections}
       {!empty && books && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px 20px', alignItems: 'center', marginBottom: 'var(--space-24)' }}>
           <SearchField size={m ? 'touch' : 'md'} placeholder="Search your books" value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 280px', maxWidth: m ? 'none' : 360 }} />
@@ -84,22 +140,31 @@ export default function Library() {
           {shown.map((b, i) => (
             <BookCard key={b.id} title={b.title} author={b.author} color={b.color || coverColor(i)} status={b.status}
               statusColor={STATUS_COLORS[b.status]} opened={opened(b.last_opened_at)} lastHighlight={ago(b.last_highlight_at)}
-              counts={{ chars: b.chars, ties: b.ties, hl: b.hl, words: b.words }} href={'#/book/' + b.id}
+              counts={{ chars: b.chars, ties: b.ties, hl: b.hl, words: b.words }} collections={cardCols(b)} href={'#/book/' + b.id}
               onEdit={() => setForm({ book: b })} onDelete={() => setDel(b)} />
           ))}
           {empty && <AddBookCard onClick={() => setForm({})} />}
         </div>
       )}
-      {books && !empty && shown.length === 0 && <EmptyState style={{ margin: '32px 0' }}>No books match. Try a different search or status.</EmptyState>}
+      {books && !empty && shown.length === 0 && (
+        <EmptyState style={{ margin: '32px 0' }}>
+          {cur && viewCount === 0 ? 'No books in ' + cur.name + ' yet. Choose Add books to put some in, or pick it when you create or edit a book.'
+            : view === 'none' && viewCount === 0 ? 'Every book is in a collection.'
+              : 'No books match. Try a different search or status.'}
+        </EmptyState>
+      )}
       {empty && <EmptyState style={{ margin: '16px 0 0', maxWidth: 480 }}>Your shelf is empty. Add the book you are reading now, then start collecting words, characters and highlights.</EmptyState>}
     </>
   )
 
+  const kind = m ? 'bottom' : 'drawer'
   return (
     <AppShell platform={platform}>
       {m ? <ScrollArea>{body}</ScrollArea> : <Container>{body}</Container>}
-      {form && <BookForm kind={m ? 'bottom' : 'drawer'} book={form.book} books={all} onClose={() => setForm(null)}
+      {form && <BookForm kind={kind} book={form.book} books={all} col={col} startIn={cur ? [cur.id] : []} onClose={() => setForm(null)}
         onSaved={(id, wasNew) => { setForm(null); if (wasNew) go('/book/' + id); else { toast('Details saved'); load() } }} />}
+      {panel === 'collections' && <CollectionsPanel kind={kind} platform={platform} col={col} count={inCol} onClose={() => setPanel(null)} />}
+      {panel === 'add' && cur && <AddBooksPanel kind={kind} col={col} collection={cur} books={all} onClose={() => setPanel(null)} />}
       {del && (
         <ConfirmDialog title={<>Delete <span>{del.title}</span>?</>} confirmLabel="Delete book" onCancel={() => setDel(null)} onConfirm={() => remove(del)}>
           This removes the book with its {del.chars} characters, {del.ties} ties, {del.hl} highlights and {del.words} words. You can undo right after.
@@ -109,11 +174,13 @@ export default function Library() {
   )
 }
 
-function BookForm({ kind, book, books, onClose, onSaved }) {
+function BookForm({ kind, book, books, col, startIn, onClose, onSaved }) {
   const [title, setTitle] = useState(book?.title || ''), [author, setAuthor] = useState(book?.author || '')
   const [status, setStatus] = useState(book?.status || 'Reading'), [copy, setCopy] = useState('')
+  const [ids, setIds] = useState(() => (book ? idsOf(book) : startIn).filter(id => col.cols.some(c => c.id === id)))
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const lg = kind === 'bottom' ? 'lg' : 'md'
+  const size = kind === 'bottom' ? 'touch' : 'md'
 
   async function save(e) {
     e && e.preventDefault()
@@ -122,10 +189,14 @@ function BookForm({ kind, book, books, onClose, onSaved }) {
     setBusy(true); setErr('')
     if (book) {
       const { error } = await supabase.from('books').update({ title: t, author: author.trim() || null, status }).eq('id', book.id)
-      setBusy(false); return error ? setErr('Could not save the details. Try again in a moment.') : onSaved(book.id, false)
+      if (error) { setBusy(false); return setErr('Could not save the details. Try again in a moment.') }
+      const e2 = sameSet(ids, idsOf(book)) ? '' : await col.setFor(book.id, ids)
+      setBusy(false)
+      return e2 ? setErr('The details are saved, but the collections are not. ' + e2) : onSaved(book.id, false)
     }
     const { data, error } = await supabase.rpc('create_book', {
       p_title: t, p_author: author.trim() || null, p_status: status, p_copy_from: copy || null, p_color: coverColor(books.length),
+      ...(ids.length ? { p_collections: ids } : {}),
     })
     setBusy(false); error ? setErr('Could not create the book. Try again in a moment.') : onSaved(data, true)
   }
@@ -141,9 +212,20 @@ function BookForm({ kind, book, books, onClose, onSaved }) {
         <div>
           <Eyebrow style={{ marginBottom: 8 }}>Status</Eyebrow>
           <div role="group" aria-label="Status" className="app-wrap">
-            {STATUSES.map(s => <Chip key={s} size={kind === 'bottom' ? 'touch' : 'md'} selected={status === s} onClick={() => setStatus(s)}>{s}</Chip>)}
+            {STATUSES.map(s => <Chip key={s} size={size} selected={status === s} onClick={() => setStatus(s)}>{s}</Chip>)}
           </div>
         </div>
+        {col.ok && col.cols.length > 0 && (
+          <div>
+            <Eyebrow style={{ marginBottom: 8 }}>Collections (optional)</Eyebrow>
+            <div role="group" aria-label="Collections" className="app-wrap">
+              {col.cols.map(c => (
+                <Chip key={c.id} size={size} selected={ids.includes(c.id)} dot={collectionColor(c.color_index)} onClick={() => { setIds(x => toggle(x, c.id)); setErr('') }}>{c.name}</Chip>
+              ))}
+            </div>
+            <div className="app-meta" style={{ marginTop: 8 }}>A book can be in several collections, or none.</div>
+          </div>
+        )}
         {!book && books.length > 0 && (
           <>
             <Field label="Tie types">
@@ -158,6 +240,71 @@ function BookForm({ kind, book, books, onClose, onSaved }) {
         {err && <ErrorText>{err}</ErrorText>}
         <Button type="submit" disabled={busy}>{book ? 'Save changes' : 'Create book'}</Button>
       </form>
+    </FormOverlay>
+  )
+}
+
+/* Create, rename, recolour and delete collections. Deleting keeps the books. */
+function CollectionsPanel({ kind, platform, col, count, onClose }) {
+  const m = platform === 'mobile'
+  const [name, setName] = useState(''), [err, setErr] = useState('')
+  const names = useDraftNames(col.cols, col.update, 'You already have a collection with that name.')
+  async function add(e) {
+    e && e.preventDefault()
+    const n = name.trim()
+    if (!n) return setErr('Give the collection a name.')
+    if (col.cols.some(c => c.name.toLowerCase() === n.toLowerCase())) return setErr('You already have a collection with that name.')
+    const r = await col.add(n)
+    r.err ? setErr(r.err) : (setName(''), setErr(''))
+  }
+  const error = err || names.err
+  return (
+    <FormOverlay kind={kind} title="Collections" onClose={onClose} focus={false}>
+      <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: 'var(--text-muted)' }}>
+        Group your books into collections, like To read or Book club. A book can be in several. Deleting a collection keeps its books.
+      </p>
+      {col.cols.length > 0 && (
+        <div>
+          {col.cols.map(c => (
+            <SwatchRow key={c.id} platform={platform} color={collectionColor(c.color_index)} name={names.nameOf(c)} count={count(c.id)}
+              onCycle={() => col.update(c.id, { color_index: (c.color_index + 1) % COVER_COLORS.length })}
+              onRename={e => names.rename(c, e.target.value)} onRemove={() => col.remove(c)}
+              inputLabel="Collection name" removeLabel={'Delete collection ' + c.name} />
+          ))}
+        </div>
+      )}
+      <form onSubmit={add} style={{ display: 'flex', gap: 8 }}>
+        <TextInput ground={m ? 'page' : 'card'} size={m ? 'lg' : 'md'} style={{ flex: 1, minWidth: 0 }} autoFocus={col.cols.length === 0}
+          placeholder="New collection, for example Book club" aria-label="New collection name" value={name} maxLength={60}
+          onChange={e => { setName(e.target.value); setErr(''); names.setErr('') }} />
+        <Button type="submit">Add</Button>
+      </form>
+      {error && <ErrorText>{error}</ErrorText>}
+      <Button variant="subtle" platform={platform} onClick={onClose}>Done</Button>
+    </FormOverlay>
+  )
+}
+
+/* Every book, with a toggle each: choosing one puts it in the collection or takes it out, straight away. */
+function AddBooksPanel({ kind, col, collection, books, onClose }) {
+  const [q, setQ] = useState(''), [err, setErr] = useState('')
+  const ql = q.trim().toLowerCase()
+  const isIn = b => idsOf(b).includes(collection.id)
+  const list = books.filter(b => !ql || b.title.toLowerCase().includes(ql) || (b.author || '').toLowerCase().includes(ql))
+    .slice().sort((a, b) => a.title.localeCompare(b.title))
+  async function flip(b) { setErr(''); const e = await col.toggle(b.id, collection.id, !isIn(b)); if (e) setErr(e) }
+  return (
+    <FormOverlay kind={kind} title={'Books in ' + collection.name} onClose={onClose} focus={false}>
+      <div style={{ fontSize: 13, lineHeight: 1.55, color: 'var(--text-muted)' }}>
+        {books.filter(isIn).length} of {plural(books.length, 'book')} in {collection.name}. Choose a book to add it, or choose it again to take it out.
+      </div>
+      {books.length > 8 && <SearchField size={kind === 'bottom' ? 'touch' : 'md'} placeholder="Search your books" value={q} onChange={e => setQ(e.target.value)} />}
+      <div role="group" aria-label={'Books in ' + collection.name}>
+        {list.map(b => <SelectRow key={b.id} selected={isIn(b)} title={b.title} detail={b.author} action="Add" onClick={() => flip(b)} />)}
+        {list.length === 0 && <EmptyState style={{ fontSize: 14 }}>No books match.</EmptyState>}
+      </div>
+      {err && <ErrorText>{err}</ErrorText>}
+      <Button onClick={onClose}>Done</Button>
     </FormOverlay>
   )
 }

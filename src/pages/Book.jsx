@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase.js'
 import {
   AppBody, AppHeader, AppShell, BottomTabBar, Button, Container, EmptyState, ErrorText, Eyebrow, Field, Icon, Panel,
-  Select, SyncStatus, Tabs, TextInput,
+  Select, SelectRow, SyncStatus, Tabs, TextInput,
 } from '../design-system/index.js'
 import { go, useToast, useToastPlacement } from '../util.jsx'
 import { flush, queued } from '../offline.js'
@@ -136,12 +136,8 @@ function BookSwitcher({ current, onClose }) {
         {(books || []).map(b => {
           const on = b.id === current
           return (
-            <button key={b.id} type="button" onClick={() => open(b.id)} aria-pressed={on}
-              style={{ display: 'flex', flexDirection: 'column', gap: 3, width: '100%', minHeight: 64, padding: '12px 14px', borderRadius: 12, boxSizing: 'border-box',
-                background: on ? 'var(--surface-raised)' : 'transparent', border: '1px solid ' + (on ? 'var(--accent)' : 'var(--border)'), marginBottom: 8 }}>
-              <span style={{ fontSize: 17, fontWeight: 700 }}>{b.title}</span>
-              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{plural(b.chars, 'character')}, {plural(b.ties, 'tie')}, {plural(b.hl, 'highlight')}</span>
-            </button>
+            <SelectRow key={b.id} selected={on} aria-pressed={undefined} aria-current={on ? 'true' : undefined} onClick={() => open(b.id)}
+              title={b.title} detail={plural(b.chars, 'character') + ', ' + plural(b.ties, 'tie') + ', ' + plural(b.hl, 'highlight')} />
           )
         })}
       </div>

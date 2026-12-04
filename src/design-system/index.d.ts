@@ -308,7 +308,7 @@ export interface BookCoverProps extends React.HTMLAttributes<HTMLElement> {
 }
 export declare function BookCover(props: BookCoverProps): React.ReactElement;
 
-/** A book on the shelf: cover, title, author, status and last-opened, last highlight and counts, plus edit and delete buttons. */
+/** A book on the shelf: cover, title, author, status and last-opened, the collections it is in, last highlight and counts, plus edit and delete buttons. */
 export interface BookCardProps extends React.HTMLAttributes<HTMLElement> {
   title: any;
   author?: any;
@@ -321,6 +321,8 @@ export interface BookCardProps extends React.HTMLAttributes<HTMLElement> {
   ties: any;
   hl: any;
   words }: any;
+  /** The collections the book is in, as a dot and a name each. Up to three show; past that, two and "+N more". */
+  collections?: { name: string; color: string }[];
   href: any;
   onEdit: (e?: any) => void;
   onDelete: (e?: any) => void;
@@ -402,6 +404,15 @@ export interface HighlightCardProps extends React.HTMLAttributes<HTMLElement> {
   onRemove: (e?: any) => void;
 }
 export declare function HighlightCard(props: HighlightCardProps): React.ReactElement;
+
+/** A tappable row in a pick list (Add books to a collection, the book switcher): title, optional detail, and a check when selected or an action word when not. */
+export interface SelectRowProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  selected?: boolean;
+  title: React.ReactNode;
+  detail?: React.ReactNode;
+  action?: React.ReactNode;
+}
+export declare function SelectRow(props: SelectRowProps): React.ReactElement;
 
 /** A row of a manage list (tie types, highlight labels): colour swatch that cycles, name input, count, delete. */
 export interface SwatchRowProps extends React.HTMLAttributes<HTMLElement> {
@@ -584,4 +595,4 @@ export declare function GraphControls(props: GraphControlsProps): React.ReactEle
 
 export declare const ICON_NAMES: IconName[];
 
-declare global { interface Window { DogEar: { AppShell: typeof AppShell; Container: typeof Container; ScrollArea: typeof ScrollArea; AppBody: typeof AppBody; Wordmark: typeof Wordmark; Icon: typeof Icon; Button: typeof Button; IconButton: typeof IconButton; TextButton: typeof TextButton; MicButton: typeof MicButton; MicPill: typeof MicPill; Fab: typeof Fab; SegmentedControl: typeof SegmentedControl; Tabs: typeof Tabs; Tab: typeof Tab; BottomTabBar: typeof BottomTabBar; AppHeader: typeof AppHeader; AccountButton: typeof AccountButton; Menu: typeof Menu; MenuItem: typeof MenuItem; Chip: typeof Chip; Badge: typeof Badge; Dot: typeof Dot; Field: typeof Field; TextInput: typeof TextInput; Select: typeof Select; TextArea: typeof TextArea; SearchField: typeof SearchField; Honeypot: typeof Honeypot; ErrorText: typeof ErrorText; Eyebrow: typeof Eyebrow; SectionHeader: typeof SectionHeader; EmptyState: typeof EmptyState; AuthCard: typeof AuthCard; Panel: typeof Panel; FeatureTile: typeof FeatureTile; SuccessDisc: typeof SuccessDisc; BookCover: typeof BookCover; BookCard: typeof BookCard; AddBookCard: typeof AddBookCard; RequestRow: typeof RequestRow; WordEntry: typeof WordEntry; WordCard: typeof WordCard; Suggestion: typeof Suggestion; Note: typeof Note; HighlightRow: typeof HighlightRow; HighlightCard: typeof HighlightCard; SwatchRow: typeof SwatchRow; Scrim: typeof Scrim; Drawer: typeof Drawer; DrawerHeader: typeof DrawerHeader; DrawerBody: typeof DrawerBody; Sheet: typeof Sheet; SheetHeader: typeof SheetHeader; Dialog: typeof Dialog; Toast: typeof Toast; Popover: typeof Popover; SyncStatus: typeof SyncStatus; HintBar: typeof HintBar; ActionBanner: typeof ActionBanner; SelectionBar: typeof SelectionBar; GraphCanvas: typeof GraphCanvas; CharacterNode: typeof CharacterNode; NodePill: typeof NodePill; TieLabel: typeof TieLabel; CanvasToolbar: typeof CanvasToolbar; GraphControls: typeof GraphControls; ICON_NAMES: IconName[] } } }
+declare global { interface Window { DogEar: { AppShell: typeof AppShell; Container: typeof Container; ScrollArea: typeof ScrollArea; AppBody: typeof AppBody; Wordmark: typeof Wordmark; Icon: typeof Icon; Button: typeof Button; IconButton: typeof IconButton; TextButton: typeof TextButton; MicButton: typeof MicButton; MicPill: typeof MicPill; Fab: typeof Fab; SegmentedControl: typeof SegmentedControl; Tabs: typeof Tabs; Tab: typeof Tab; BottomTabBar: typeof BottomTabBar; AppHeader: typeof AppHeader; AccountButton: typeof AccountButton; Menu: typeof Menu; MenuItem: typeof MenuItem; Chip: typeof Chip; Badge: typeof Badge; Dot: typeof Dot; Field: typeof Field; TextInput: typeof TextInput; Select: typeof Select; TextArea: typeof TextArea; SearchField: typeof SearchField; Honeypot: typeof Honeypot; ErrorText: typeof ErrorText; Eyebrow: typeof Eyebrow; SectionHeader: typeof SectionHeader; EmptyState: typeof EmptyState; AuthCard: typeof AuthCard; Panel: typeof Panel; FeatureTile: typeof FeatureTile; SuccessDisc: typeof SuccessDisc; BookCover: typeof BookCover; BookCard: typeof BookCard; AddBookCard: typeof AddBookCard; RequestRow: typeof RequestRow; WordEntry: typeof WordEntry; WordCard: typeof WordCard; Suggestion: typeof Suggestion; Note: typeof Note; HighlightRow: typeof HighlightRow; HighlightCard: typeof HighlightCard; SelectRow: typeof SelectRow; SwatchRow: typeof SwatchRow; Scrim: typeof Scrim; Drawer: typeof Drawer; DrawerHeader: typeof DrawerHeader; DrawerBody: typeof DrawerBody; Sheet: typeof Sheet; SheetHeader: typeof SheetHeader; Dialog: typeof Dialog; Toast: typeof Toast; Popover: typeof Popover; SyncStatus: typeof SyncStatus; HintBar: typeof HintBar; ActionBanner: typeof ActionBanner; SelectionBar: typeof SelectionBar; GraphCanvas: typeof GraphCanvas; CharacterNode: typeof CharacterNode; NodePill: typeof NodePill; TieLabel: typeof TieLabel; CanvasToolbar: typeof CanvasToolbar; GraphControls: typeof GraphControls; ICON_NAMES: IconName[] } } }

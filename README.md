@@ -1,6 +1,6 @@
 # Dog-Ear
 
-A reading helper for physical books. Per book you get a **Lexicon** (words with dictionary lookup), a **Character Graph** (an infinite canvas with your own kinds of ties) and **Highlights** (page, thought, optional quote, label, who is in it, with voice dictation).
+A reading helper for physical books. Per book you get a **Lexicon** (words with dictionary lookup), a **Character Graph** (an infinite canvas with your own kinds of ties) and **Highlights** (page, thought, optional quote, label, who is in it, with voice dictation). Books can be grouped into **collections**, and a book can be in several.
 
 It is an invite-only static site (React + Vite) on **GitHub Pages**, with **Supabase** as the whole backend: Postgres, Row Level Security, email magic-link sign-in, and one Edge Function for sending invites.
 
@@ -128,7 +128,9 @@ npx supabase db push                                  # applies supabase/migrati
 
 **Already set up before two-way ties and note cards?** Apply `supabase/migrations/20261126000000_two_way_ties_note_cards.sql` the same way. It lets a tie point both ways and turns each character's notes into a list of cards (an existing note becomes the first card).
 
-Check it worked: **Table Editor** should list `books`, `characters`, `ties`, `tie_types`, `words`, `highlights`, `highlight_labels`, `highlight_characters`, `dictionary`, `profiles`, `invite_requests`, each with an "RLS enabled" badge. If any table shows RLS disabled, stop and fix that before going further.
+**Already set up before collections?** Apply `supabase/migrations/20261203000000_collections.sql` the same way. It adds the `collections` and `book_collections` tables and lets Your books group books into collections. Until it is applied, the app simply hides collections.
+
+Check it worked: **Table Editor** should list `books`, `characters`, `ties`, `tie_types`, `words`, `highlights`, `highlight_labels`, `highlight_characters`, `collections`, `book_collections`, `dictionary`, `profiles`, `invite_requests`, each with an "RLS enabled" badge. If any table shows RLS disabled, stop and fix that before going further.
 
 ### 2.3 Turn sign-ups off (this is what makes it invite-only)
 
@@ -273,10 +275,11 @@ Anyone on the internet can load the site and read the anon key from its JavaScri
 - `books`: one policy, `user_id = auth.uid()` for all operations. `user_id` defaults to `auth.uid()`, so the client never supplies it and cannot forge it.
 - Every child table (`tie_types`, `characters`, `ties`, `words`, `highlights`, `highlight_labels`) carries `book_id` and uses `owns_book(book_id)`. `highlight_characters` checks ownership through its highlight.
 - A trigger rejects a tie whose two characters are not in the tie's own book (RLS alone cannot see that).
+- `collections`: one policy, `user_id = auth.uid()`, like `books`. `book_collections` links a book to a collection only when the reader owns both (`owns_book` and `owns_collection`), so nobody can file their book in someone else's collection or the reverse. Deleting a collection removes its links, never its books.
 - `dictionary`: read-only for members. Writes only through `cache_definition()`, a `security definer` function that skips existing words and rejects oversized entries.
 - `profiles`: members can read their own row. There is no insert or update policy, so nobody can promote themselves.
 - `invite_requests`: anon insert only; admin select and update via `is_admin()`.
-- The RPC functions (`library_books`, `create_book`, `export_my_data`) are `security invoker`, so they run with the caller's rights and RLS still applies. Only `is_admin()`, `handle_new_user()`, `seed_labels()` and `cache_definition()` are `security definer`, each with a pinned `search_path`.
+- The RPC functions (`library_books`, `create_book`, `set_book_collections`, `export_my_data`) are `security invoker`, so they run with the caller's rights and RLS still applies. Only `is_admin()`, `handle_new_user()`, `seed_labels()` and `cache_definition()` are `security definer`, each with a pinned `search_path`.
 
 ### 3.5 Things you must not do
 
@@ -406,7 +409,8 @@ npm run build                    # production build into dist/
 - **Invites.** Account menu → **Invite requests** (on a computer; on a phone, open `#/admin`) → **Approve** (sends the email) or **Decline** (sends nothing, with an Undo). A declined request can be moved back to pending. Requests stay **pending** until you act: the app does not notify you of new ones, so check the screen now and then. Approving an address that already has an account says so instead of sending a second invite.
 - **Deleting a book** is soft: it disappears and shows an Undo for a few seconds, and a daily `pg_cron` job removes books deleted more than a day ago. Deleting a character, tie, highlight, word or label waits about six seconds before the request is sent, so Undo cancels it cleanly. If you close the tab inside that window the delete is simply not sent.
 - **Offline capture.** Highlights saved with no signal are kept in the browser (IndexedDB) and sent when the connection returns; the chip beside the book title shows how many are waiting. Client-made ids make retries safe.
-- **Your data.** Account menu → **Export my data** downloads everything you own as JSON.
+- **Collections.** On Your books, **+ New collection** (later **+ Manage collections**) creates, renames, recolours and deletes collections; deleting one keeps its books and offers Undo. Choose a collection to see its books and **Add books** to it. A book's own form (pencil on its card) picks every collection it belongs to, which is also how a book moves between collections.
+- **Your data.** Account menu → **Export my data** downloads everything you own as JSON, including each book's collections.
 - **Voice dictation** uses the browser's Web Speech API (Chrome, Edge, Safari). It needs microphone permission and, in Chrome, an internet connection. Firefox has no support; the mic button explains that.
 - **Dictionary.** Definitions come from the free `dictionaryapi.dev` service and are cached in the shared `dictionary` table, so repeat lookups are instant and work offline. Suggestions as you type come from the free [Datamuse API](https://www.datamuse.com/api/) (words by prefix, most common first, with part of speech and pronunciation), merged with that cache; offline, only cached words are suggested. A word neither service knows can still be added.
 - **Backups.** Supabase's free plan has no point-in-time backups. Use Export my data now and then, or `npx supabase db dump` from the CLI.
