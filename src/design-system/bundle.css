@@ -124,6 +124,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .de-bookcard__del:hover { background: var(--danger-soft); color: var(--danger); }
 .de-bookcard__edit { right: 52px; }
 .de-bookcard__edit:hover { background: var(--surface-active); color: var(--text); }
+.de-bookcard__cols { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); font-size: 13px; color: var(--text-secondary); }
+.de-bookcard__col { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; max-width: 100%; }
+.de-bookcard__colname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.de-selrow { display: flex; align-items: center; gap: var(--space-12); width: 100%; min-height: var(--space-56); padding: var(--space-10) var(--space-14); box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius-lg); text-align: left; }
+.de-selrow + .de-selrow { margin-top: var(--space-8); }
+.de-selrow:hover { border-color: var(--border-hover); background: var(--surface-hover); }
+.de-selrow--on, .de-selrow--on:hover { background: var(--surface-raised); border-color: var(--accent); }
+.de-selrow__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.de-selrow__title { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.de-selrow__detail, .de-selrow__action { font-size: 13px; color: var(--text-muted); }
+.de-selrow__action { flex: none; }
 .de-addbook { display: flex; align-items: center; justify-content: center; gap: var(--space-8); flex: 1 1 300px; min-height: 200px; border: 1px dashed var(--border-strong); border-radius: var(--radius-xl); color: var(--text-muted); font-size: 15px; box-sizing: border-box; }
 .de-addbook:hover { color: var(--text); border-color: var(--border-emphasis); }
 .de-cover { flex: none; width: var(--size-cover-w); height: var(--size-cover-h); border-radius: 4px 8px 8px 4px; color: var(--on-inverse); display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; box-shadow: var(--shadow-spine); }
