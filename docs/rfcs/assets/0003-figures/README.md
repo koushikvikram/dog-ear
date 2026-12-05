@@ -1,25 +1,26 @@
 # RFC 0003 review figures
 
-These scripts draw the images under each comment in the reviews of [RFC 0003](../../0003-notes-instead-of-highlights.md#review-comments). They write plain SVG files to `docs/rfcs/assets/`.
+These scripts draw the images under each review comment and open question in [RFC 0003](../../0003-notes-instead-of-highlights.md#review-comments). They write plain SVG files to `docs/rfcs/assets/`.
 
 | File | What it draws |
 |---|---|
 | `lib.py` | Shared helpers: text wrapping, the light page and panels, dark app mockups in the design-system colours (note cards, chips, fields, toasts), and diagram boxes and code blocks |
 | `ux.py` | `0003-ux-*.svg`, one per UX comment (UX 12 and 13 share `0003-ux-12-13.svg`) |
 | `eng.py` | `0003-e*.svg`, one per engineering comment except E13, which needs no image |
+| `questions.py` | `0003-oq-1.svg`, for open question 1. Its app screens follow the real desktop character drawer and notes list. |
 
 ## Regenerating
 
 You only need Python 3, with no packages to install. Run from this folder:
 
 ```bash
-python3 ux.py && python3 eng.py
+python3 ux.py && python3 eng.py && python3 questions.py
 ```
 
 To write the files somewhere else, for example to compare with the committed ones, set `OUT`:
 
 ```bash
-mkdir -p /tmp/figs && OUT=/tmp/figs python3 ux.py && OUT=/tmp/figs python3 eng.py
+mkdir -p /tmp/figs && OUT=/tmp/figs python3 ux.py && OUT=/tmp/figs python3 eng.py && OUT=/tmp/figs python3 questions.py
 ```
 
 ## Previewing
