@@ -7,7 +7,7 @@
 | **Last updated** | 2026-12-04 |
 | **Estimate** | About 2½–3 days of focused work |
 | **Depends on** | Nothing. Should land before RFC 0001 or 0002 are built, since both name the highlight tables. |
-| **Reviews** | [UX review](#ux-review-2026-12-04-claude-as-ux-reviewer), 2026-12-04: accept with changes, 15 comments open<br>[Engineering review](#engineering-review-2026-12-04-claude-as-principal-full-stack-engineer), 2026-12-04: accept with changes, 15 comments open (E1–E5 blocking) |
+| **Reviews** | [UX review](#ux-review-2026-12-04-claude-as-ux-reviewer), 2026-12-04: accept with changes, 15 comments open<br>[Engineering review](#engineering-review-2026-12-04-claude-as-principal-full-stack-engineer), 2026-12-04: accept with changes, 15 comments open (E1–E5 blocking)<br>[Triage](#triage-2026-12-04): the order to address both reviews |
 
 ## Contents
 
@@ -30,6 +30,7 @@
 10. [Rollout](#rollout)
 11. [Open questions](#open-questions)
 12. [Review comments](#review-comments)
+    - [Triage: the order to address them](#triage-2026-12-04)
     - [UX review (2026-12-04, Claude as UX reviewer)](#ux-review-2026-12-04-claude-as-ux-reviewer)
     - [Engineering review (2026-12-04, Claude as Principal Full Stack Engineer)](#engineering-review-2026-12-04-claude-as-principal-full-stack-engineer)
 
@@ -328,6 +329,80 @@ To be changed in the Dog-Ear Design System artifact first, then copied into `src
 4. **Pageless notes in the page order.** First, under "Whole book" (proposed), or last?
 
 ## Review comments
+
+### Triage (2026-12-04)
+
+The order for working through both reviews: UX comments 1–15 and engineering comments E1–E15. The comments are ranked by three questions, in this order:
+
+1. Does it change the *shape* of the plan, so that other comments depend on how it's settled?
+2. Does it block acceptance?
+3. Does it touch the same section as another comment, so they're cheaper to fix together?
+
+**Quickest way forward:** the author decides E3, UX 3, UX 4 and UX 5 (step 1), plus UX 6, UX 9 and UX 11 (step 3). Everything else can then be resolved in one rewrite, with each comment's status updated.
+
+#### Step 1: decisions that shape everything else
+
+Settle these before rewriting anything, because the other comments slot in around them.
+
+| # | Comment | Why first | Author's decision? |
+|---|---|---|---|
+| E3 | Split into PR A (rename only) and PR B (features) | Decides which release every other change goes in, and rewrites §2, Effort and Rollout. | Yes: approve the split |
+| UX 3 | Character drawer: two "Notes" sections | It's the motivating use case. The answer changes §4, the rename table and the design system. | Yes: rename the cards? Add "+ Add note about Thi Ja"? |
+| UX 4 | "Who is in it?" → "Who is it about?" | Wording used across the forms, the drawer and the copy. Decide it alongside UX 3. | Yes, quick |
+| UX 5 | "Whole book" → "No page" | Wording again, and it decides the design-system treatment UX 2 needs. | Yes, quick |
+| E2 | Expand then contract for `characters.notes` | Decides what goes in PR A (stop writing the column) and what goes later (drop it). | No, it follows from E3 |
+
+#### Step 2: fixes needed before acceptance
+
+Mostly correctness and safety. They need little judgment once step 1 is settled.
+
+| # | Comment | Where | Notes |
+|---|---|---|---|
+| E1 | Offline notes would show blank | §5 | A real bug in the design. Convert old rows in `queued()`. |
+| UX 1 | Remembered page attaches the wrong page | §3 Form | The most likely mistake a reader will make. Needs a clear button and a "Saved on p. 42" confirmation. |
+| UX 2 | Page field too narrow; no design for a missing page | §3, §6 | Depends on UX 5's wording. |
+| E4 | Rollback plan and backup | Rollout | Write the reverse migration and add a backup step. |
+| E5 | Write the checks down as a SQL script | §2, Effort | Without it, "verified" just means "looked at". |
+| E6, E7, E8 | Rename names with code, explicit `grant`, transaction behaviour | §2 | Not blocking, but they rewrite the same SQL as E3 and E5, so do them in the same pass. |
+| E9, E10 | Real deploy window (about 10 min), README §2.2 and `setup.sql` | Rollout, §7, Effort | Same reason: these sections are being rewritten for E3 anyway. |
+
+#### Step 3: making date sorting useful for following a theory (PR B)
+
+These belong together, because each only half-works without the others. They don't block acceptance, but they decide whether PR B delivers what the Motivation section promises.
+
+| # | Comment | Notes |
+|---|---|---|
+| UX 6 | Oldest-first option for date order | Author's decision: a direction toggle, or "By date" with oldest first? |
+| UX 7 | Show dates all the time | Small change to the design system. |
+| E11 | Add `updated_at` | Cheap in PR B, and makes UX 7 and UX 15 better. |
+| UX 8 | Drawer follows the sort choice; phone label filter as a known gap | The drawer part is small. The phone filter goes under Non-goals. |
+| UX 11 | Sort choice per book, always visible | Answers open question 3. Author's decision. |
+| UX 9 | "Theory" replaces "Quote" as a default label | Answers open question 2. Author's decision. The cheapest theory-tracking feature of all. |
+| UX 10 | One-time "Highlights are now Notes" bar | Ships with whichever PR first shows the new name, which is PR A if A renames the copy too. |
+
+#### Step 4: final pass
+
+Wording and small points that don't affect anything else:
+
+| # | Comment |
+|---|---|
+| UX 12 | Landing page copy |
+| UX 13 | Main field placeholder |
+| UX 14 | Accessibility details, a short checklist for the build |
+| UX 15 | Encourage new notes over edits |
+| E12 | Comment on the `notes` count |
+| E13 | No action, already checked |
+| E14 | `HelperText` goes in PR A |
+| E15 | Name the old export format |
+
+#### Likely outcomes
+
+Most comments are expected to be Accepted, with these exceptions:
+
+- **E13:** already checked, so it only needs marking resolved.
+- **UX 8's phone filter:** Deferred.
+- **UX 15:** probably Deferred, apart from a hint in the copy.
+- **UX 9:** could reasonably be Declined if the defaults are better left alone.
 
 ### UX review (2026-12-04, Claude as UX reviewer)
 
