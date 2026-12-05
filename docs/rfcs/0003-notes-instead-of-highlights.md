@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| **Status** | Draft |
+| **Status** | Draft. The blocking review comments are resolved, so it's ready for a decision on acceptance. |
 | **Created** | 2026-12-04 |
-| **Last updated** | 2026-12-04 |
-| **Estimate** | About 2½–3 days of focused work |
+| **Last updated** | 2026-12-05 |
+| **Estimate** | About 3½–4 days of focused work, over two pull requests: PR A (rename) about 1½ days, PR B (features) about 2–2½ days |
 | **Depends on** | Nothing. Should land before RFC 0001 or 0002 are built, since both name the highlight tables. |
-| **Reviews** | [UX review](#ux-review-2026-12-04-claude-as-ux-reviewer), 2026-12-04: accept with changes, 15 comments open<br>[Engineering review](#engineering-review-2026-12-04-claude-as-principal-full-stack-engineer), 2026-12-04: accept with changes, 15 comments open (E1–E5 blocking)<br>[Triage](#triage-2026-12-04): the order to address both reviews |
+| **Reviews** | [UX review](#ux-review-2026-12-04-claude-as-ux-reviewer), 2026-12-04: accept with changes. UX 1–4 Accepted, 11 comments open<br>[Engineering review](#engineering-review-2026-12-04-claude-as-principal-full-stack-engineer), 2026-12-04: accept with changes. E1–E5 Accepted, 10 comments open<br>[Triage](#triage-2026-12-04): the order to address both reviews |
 
 ## Contents
 
@@ -17,6 +17,7 @@
 4. [Non-goals](#non-goals)
 5. [How things work today](#how-things-work-today)
 6. [Proposed design](#proposed-design)
+   - [Two releases](#two-releases)
    1. [What gets renamed](#1-what-gets-renamed)
    2. [The migration](#2-the-migration)
    3. [Notes without a page](#3-notes-without-a-page)
@@ -38,6 +39,8 @@
 
 Rename Highlights to **Notes** throughout the app, the database and the design system. Make the **page number optional**, so a note can be about the whole book: a character, the story, a theory. Add a choice of **sort order**: by page, for finding a quote again, or by date written, for seeing how a theory changed.
 
+It ships in two pull requests. **PR A** is the rename alone, with no change in behaviour. **PR B** adds the optional page, sorting and the other interface changes.
+
 ## Motivation
 
 Dog-Ear is for physical books. With a physical book you mark text with a pen or a dog-ear, not with the app. What the app records is your thought about the book, optionally with a quote. The data model already says so: a highlight needs only a thought or a quote, and the quote is optional. But the name "highlight" says the opposite. It suggests every entry starts from a passage on a page.
@@ -54,16 +57,18 @@ That mismatch showed up in real use:
 - The feature is called Notes everywhere a person sees it: tabs, buttons, empty states, the book card, the landing page and the export.
 - The database uses the same word. The tables, columns, functions and export keys say `note`, so nobody reading the schema has to remember that "highlight means note".
 - A note can be saved without a page. It then reads "Whole book" wherever a page number would show.
-- The page field stays visible on every form, labelled optional. It isn't hidden behind a toggle.
+- The page field stays visible on every form and is marked optional. It isn't hidden behind a toggle.
+- A page remembered from the previous note can't end up on a note by accident: it can be cleared in one tap, and every save says where the note went.
 - Notes can be listed by page or by date written, on both desktop and phone.
-- No note, label or character tag is lost, including notes waiting in the offline queue.
+- There is one obvious place to write about a character.
+- No note, label or character tag is lost, including notes waiting in the offline queue, and no tab left open on the old version loses work.
 
 ## Non-goals
 
 - **Chapters.** Dog-Ear has no idea what a chapter is. Readers can write "Ch. 4" in a note or use a label. Revisit if that turns into a habit.
 - **Linking notes to each other** (for example, "this replaces my earlier theory"). Sorting by date covers most of the need. Revisit if it doesn't.
 - **Notes shared across a collection.** The motivating collection doesn't share characters between books, so notes stay per book.
-- **Merging character note cards into notes.** See [Character note cards](#4-character-note-cards) and open question 1.
+- **Merging character cards into notes.** See [Character note cards](#4-character-note-cards) and open question 1.
 - **Longer, formatted notes** (headings, lists, markdown). A note stays plain text.
 
 ## How things work today
@@ -81,28 +86,45 @@ That mismatch showed up in real use:
   Both were last redefined in [`20261203000000_collections.sql`](../../supabase/migrations/20261203000000_collections.sql). `seed_labels()` inserts into `highlight_labels`.
 - **Characters** also hold notes of their own:
   - `characters.note_cards` (jsonb `[{ id, text, page }]`), where `page` is already optional;
-  - a leftover `characters.notes` text column. The note-cards migration emptied it but kept it "for older app versions".
+  - a leftover `characters.notes` text column. The note-cards migration emptied it but kept it "for older app versions". [`Characters.jsx`](../../src/components/Characters.jsx) still reads it as a fallback in `cardsOf` and sends `notes: null` on every card save.
 
   In the character drawer, the cards appear under a **Notes** heading, above a **Highlights** section listing the highlights that tag that character.
 - **App:**
-  - [`Highlights.jsx`](../../src/components/Highlights.jsx) holds quick capture, the list, the form and labels.
-  - [`useBookData.js`](../../src/pages/useBookData.js) loads and writes highlights, labels and tags.
-  - [`offline.js`](../../src/offline.js) queues rows in IndexedDB as `{ id, row, charIds }`, where `row` has a `note` field.
+  - [`Highlights.jsx`](../../src/components/Highlights.jsx) holds quick capture, the list, the form and labels. The form asks "Who is in it?" to tag characters.
+  - [`useBookData.js`](../../src/pages/useBookData.js) loads and writes highlights, labels and tags. When it loads a book, it also reads the offline queue so that waiting highlights show in the list.
+  - [`offline.js`](../../src/offline.js) queues rows in IndexedDB as `{ id, row, charIds }`, where `row` has a `note` field. `queued()` returns them as stored, and `flush()` sends them.
   - Desktop lists highlights by page. Phone lists them newest first. Neither can switch.
+  - A save shows a confirmation on phone, but on desktop only when the highlight was queued offline.
 - **Design system:**
   - `HighlightRow` (desktop) and `HighlightCard` (phone) both require `page`;
+  - `Field` takes a label and a control, with no helper line under it;
   - `BookCard` takes `lastHighlight`;
   - the icons `highlight` and `highlight-tab`;
   - token comments mention highlights and "Highlight-label" swatches.
   - A component named `Note` already exists. It is the muted helper line in drawer lists, used three times.
+- **Testing:** the repo has no automated tests, CI checks or lint. Changes are checked by hand against a local or test database.
 
 ## Proposed design
 
 The SQL below is a sketch written against the current schema. It has not been run. Test it on a copy of the database (`npx supabase start` with the migrations applied, plus some seeded highlights, labels, tags and a queued offline row) before building.
 
+### Two releases
+
+The rename and the features ship separately, so each pull request can be reviewed, tested and rolled back on its own.
+
+| | PR A: rename only | PR B: features |
+|---|---|---|
+| **Contents** | Every rename in §1: database, code, design system and visible text, including the character drawer's headings (§4). The app stops reading and writing `characters.notes`. The offline queue converts old rows (§5). | The optional page and the form changes (§3). Sorting and dates. The drawer's "+ Add note about…" action (§4). The design-system additions (§6). |
+| **Migrations** | `…_notes_rename.sql` (§2) | `…_notes_optional_page.sql` (§2) |
+| **Behaviour change** | None. "The app works exactly as before, with the new words" is the test. | Yes: everything this RFC adds. |
+| **Risk to tabs open on the old version** | The whole deploy window (see [Rollout](#rollout)). | None. The migration only relaxes a rule, and old code always sends a page. |
+| **Rollback** | Reverse migration, then the backup (§2). | Revert the code. The migration is reversible until the first note without a page is saved. |
+
+A third, small step drops `characters.notes` once no running code uses it, about a week after PR A (§2). It rides along with PR B if PR B lands at least a week after PR A, and is its own small pull request otherwise.
+
 ### 1. What gets renamed
 
-Everything, in one release. Half a rename is worse than none.
+Everything, in PR A. Half a rename is worse than none.
 
 | Today | After |
 |---|---|
@@ -114,7 +136,7 @@ Everything, in one release. Half a rename is worse than none.
 | indexes and constraints named `highlights_*` / `highlight_*` | `notes_*` / `note_*` |
 | `library_books()` columns `last_highlight_at`, `hl` | `last_note_at`, `notes` |
 | export keys `highlights`, `note` inside each one | `notes`, `body` |
-| column `characters.notes` (empty) | dropped, so `notes` means only the table (see §4) |
+| column `characters.notes` (empty) | no longer read or written in PR A; dropped about a week later, so `notes` means only the table |
 | `Highlights.jsx`, `addHighlight`, `insertHighlight`, `TaggedHighlights`, `onOpenHighlight`… | `Notes.jsx`, `addNote`, `insertNote`, `TaggedNotes`, `onOpenNote`… |
 | `HighlightRow`, `HighlightCard`, `BookCard` prop `lastHighlight`, icons `highlight` / `highlight-tab` | `NoteRow`, `NoteCard`, `lastNote`, icons `note` / `note-tab` (same drawings) |
 | design-system `Note` (helper line) | `HelperText`, so it stops clashing with `NoteRow` and `NoteCard` |
@@ -122,12 +144,16 @@ Everything, in one release. Half a rename is worse than none.
 
 The tab icon stays the same pencil, which already reads as "note".
 
+PR A also renames the character drawer's headings and their text (§4): the cards become "Quick facts", and the second section becomes "Notes about Thi Ja". This is wording only, but without it PR A would show two sections called Notes in the drawer. The new drawer action and "Who is it about?" (§3) wait for PR B, because they come with the form changes.
+
 ### 2. The migration
 
-One file, `supabase/migrations/2026120X000000_notes.sql`, in one transaction. Applied to the same project, `setup.sql` gets the equivalent final-state definitions.
+Three files, each applied before its release is deployed. `setup.sql` gets the final-state definitions in the same pull request as each file.
+
+**PR A: `supabase/migrations/2026120X000000_notes_rename.sql`**, in one transaction:
 
 ```sql
--- Highlights become notes: same rows, honest names, and the page becomes optional.
+-- Highlights become notes: same rows, honest names. No change in behaviour.
 begin;
 
 -- Tables and columns. Postgres renames in place: rows, foreign keys, indexes, check constraints,
@@ -152,16 +178,6 @@ alter table notes rename constraint highlights_book_id_fkey to notes_book_id_fke
 alter policy own_highlights on notes rename to own_notes;
 alter policy own_hl_chars on note_characters rename to own_note_characters;
 alter policy own_labels on note_labels rename to own_note_labels;
-
--- The page becomes optional; a page that is given is still 1 or more (the old check already allows null).
-alter table notes alter column page drop not null;
-
--- The character's leftover notes column: anything an older app wrote since the note-cards
--- migration becomes a card again, then the column goes.
-update characters
-set note_cards = note_cards || jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'text', trim(notes), 'page', null))
-where coalesce(trim(notes), '') <> '';
-alter table characters drop column notes;
 
 -- Function bodies are stored as text and looked up when they run, so every function that names
 -- the old tables must be recreated here or it fails on its next call.
@@ -210,23 +226,68 @@ notify pgrst, 'reload schema';   -- let the API see the new names at once
 commit;
 ```
 
-Checks to run on the test copy before applying it for real:
+**PR B: `supabase/migrations/2026120Y000000_notes_optional_page.sql`:**
 
-- Row counts in `notes`, `note_labels` and `note_characters` match the old tables.
-- `select proname from pg_proc where prosrc ilike '%highlight%'` returns nothing.
-- `select conname from pg_constraint where conname like 'highlight%'` returns nothing, and the same goes for `pg_indexes`.
-- RLS still holds: README §3.6's second-account test can't see the first account's notes, labels or tags.
-- A new book still gets its four labels.
+```sql
+-- The page becomes optional; a page that is given is still 1 or more (the old check already allows null).
+alter table notes alter column page drop not null;
+```
+
+**About a week after PR A: `supabase/migrations/2026120Z000000_drop_character_notes.sql`:**
+
+```sql
+-- Anything an older app wrote to the leftover column since the note-cards migration becomes a card,
+-- then the column goes. By now no running code reads or writes it (PR A stopped that).
+update characters
+set note_cards = note_cards || jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'text', trim(notes), 'page', null))
+where coalesce(trim(notes), '') <> '';
+alter table characters drop column notes;
+```
+
+#### Checks, as a script
+
+The checks are committed as SQL, so "verified" means a script passed rather than someone looked. There are two files in `supabase/tests/`:
+
+- **`notes_migration_before.sql`**, run just before PR A's migration. It records row counts for `highlights`, `highlight_labels` and `highlight_characters` in `migration_check.counts_before`. The `migration_check` schema isn't exposed through the API, so the counts never become readable by the app's users.
+- **`notes_migration_check.sql`**, run right after. It is made of `DO` blocks that raise an error, which stops the script, when:
+  - the row counts in `notes`, `note_labels` and `note_characters` differ from the recorded ones;
+  - any function body still mentions `highlight` (`pg_proc.prosrc`);
+  - any index or constraint name still starts with `highlight`;
+  - a book inserted inside the script, then rolled back, doesn't get four labels;
+  - a note belonging to one user is visible to another, checked with two users' JWT claims set inside the script, then rolled back.
+
+  When everything passes, it drops `migration_check`.
+
+Both run on the test copy first, then on the real project, as part of the [Rollout](#rollout). PR B and the column drop each add a short check of their own to the same file: `notes.page` accepts null, and `characters.notes` is gone with no text lost.
+
+#### Reverse migrations
+
+Written alongside the forward ones and tried on the test copy before the real run. They are kept in the RFC or `docs/`, not in `supabase/migrations/`, so they never run by accident.
+
+- **PR A:** rename every table, column, index, constraint and policy back, then recreate `seed_labels()`, `library_books()` and `export_my_data()` exactly as in [`20261203000000_collections.sql`](../../supabase/migrations/20261203000000_collections.sql) and [`20260101000000_schema.sql`](../../supabase/migrations/20260101000000_schema.sql). Then redeploy the previous site.
+- **PR B:** `alter table notes alter column page set not null` works only while no note lacks a page. After that, roll back the app code and keep the column optional.
+- **Column drop:** not reversible from SQL. The text was moved into cards first, and the backup taken before PR A has the column as it was.
+
+The last resort for any of them is the backup taken right before applying: `npx supabase db dump --data-only -f backup.sql`, plus the app's own Export. Don't assume the hosting plan's backups cover it.
 
 ### 3. Notes without a page
 
 **Form (quick capture, desktop drawer, phone sheet).**
 
-- The page field stays where it is, labelled **Page (optional)**, with the placeholder "Whole book".
+- The page field stays where it is, labelled **Page**. The word **Optional** sits under it in small type, and its placeholder is a dash (–). The quick-capture field is 84 px wide on phone, so neither the label nor the placeholder carries words that don't fit.
+- When the page field has a value, it shows a **clear (×) button**. One tap empties it for a note about the whole book.
+- Every save confirms **where the note went**, on both platforms: "Saved on p. 42" or "Saved, no page", with Undo. Today desktop confirms only offline saves. A note put on the remembered page by mistake is caught at once.
 - The validation message "Add the page number first." goes away. Saving needs only a thought or a quote, as now. A page that is entered must be 1 or more.
-- Quick capture keeps the last page between saves, as now. An empty page stays empty.
+- Quick capture keeps the last page between saves, as now, because the next note is often on the same page. The clear button and the confirmation make that safe.
 - The desktop hint reads: "Leave the page empty for a note about the whole book. Press Enter to save, or Shift+Enter for a new line."
 - On desktop, the main field is labelled "Your note", replacing "Your thought". The quote stays behind "+ Add quote".
+- **Characters:** the form asks **"Who is it about?"**, replacing "Who is in it?", everywhere it appears:
+  - the quick-capture toggle "+ Who is it about?";
+  - the chip group's label, and its accessible name "Characters this note is about";
+  - the phone sheet;
+  - the desktop drawer's "Who is it about? (optional)".
+
+  A note about a character isn't something they are *in*, and this is the same phrase the character drawer uses (§4).
 
 **Lists.**
 
@@ -235,51 +296,83 @@ Checks to run on the test copy before applying it for real:
 - **Newest first:** every note shows the date it was written ("4 Dec", or "4 Dec 2025" from another year), and a note without a page shows "Whole book" where its page would be. This order is how you watch a theory change.
 - The desktop label filter chips work in both orders.
 
-**Character drawer.** The notes that tag a character are listed by page, with notes about the whole book first, the same way as the main list.
+**Character drawer.** The notes about a character are listed by page, with notes about the whole book first, the same way as the main list.
 
 ### 4. Character note cards
 
-Characters already have notes: the **Notes** cards in the character drawer, short texts with an optional page, in an order the reader drags. After the rename, the drawer would show two sections both called Notes, holding different things.
+Characters already have notes of their own: cards in the character drawer, short texts with an optional page, in an order the reader drags. After the rename, the drawer would show two sections about notes, kept in two different places. That is exactly where the motivating case happens: writing an observation about the central character.
 
-**Proposed for this RFC:** keep the cards as they are, and rename only the drawer's second section, from "Highlights" to **Tagged in notes**. Its empty state reads: "No notes tag Thi Ja yet. Choose Thi Ja under Who is in it? when you save a note and it shows up here." The cards keep the "Notes" heading, since they are the character's own notes. The section below is the book's notes that mention them.
+**Proposed:** one obvious place for thinking about a character, without migrating any data. The headings and their text change in PR A, and the new action in PR B:
 
-**Why not merge the two now?** A card would become a note tagged with one character. That gives one place to search, and the cards would get labels and dates. But the cards have a manual order that notes don't have, they are written from the character drawer rather than from quick capture, and merging them is a data migration with its own design questions. That is a separate RFC, and only if having two places turns out to be confusing in practice (open question 1).
+- **The cards become "Quick facts".** The heading reads "Quick facts", its action "+ Add fact", and the related wording changes to match:
+  - the empty state: "No quick facts yet. Add something you know about Thi Ja, like where she works.";
+  - the placeholder: "What do you know about Thi Ja?";
+  - the messages: "Write the fact first." and "Fact removed".
+
+  Cards stay what they are: short, ordered facts kept on the character.
+- **The second section becomes "Notes about Thi Ja"**. In PR B it gains an action, **"+ Add note about Thi Ja"**, which opens the normal note form (the desktop drawer, or the phone sheet) with Thi Ja already chosen under "Who is it about?" and the page empty. Saving it adds an ordinary note, which shows in the Notes tab and in this section.
+- **Empty state,** in PR B: "No notes about Thi Ja yet. Use + Add note about Thi Ja, or choose Thi Ja under Who is it about? when you save a note." Until then (PR A): "No notes about Thi Ja yet. Choose Thi Ja under Who is in it? when you save a note."
+- **The phone tip** on the graph reads "Tap a character to see their facts, notes and ties…".
+
+To build it, `NoteForm` is exported from `Notes.jsx` and opened from the character drawer with a draft `{ page: '', mentions: [character.id] }`, the same way the desktop "Capture with details" button opens it with a draft today.
+
+The cards' column keeps its name, `note_cards`. Renaming it is a schema change with no benefit to readers, and it belongs with any later decision about the cards (open question 1).
+
+**Why not merge the cards into notes now?** A card would become a note about one character. That gives one place to search, and the cards would get labels and dates. But the cards have a manual order that notes don't have, and merging them is a data migration with its own design questions. That is a separate RFC, and only if having two kinds turns out to be confusing in practice.
 
 ### 5. Offline queue
 
-Rows already queued in IndexedDB look like `{ id, row: { id, book_id, page, quote, note, label_id, created_at }, charIds }`. After the release:
+Rows already queued in IndexedDB look like `{ id, row: { id, book_id, page, quote, note, label_id, created_at }, charIds }`. Two places read them: `flush()`, which sends them, and `useBookData`, which shows waiting notes in the list. So in PR A:
 
+- **`queued()` converts old rows as it reads them.** A row with `note` and no `body` is returned with `body` instead. Every reader of the queue sees only the new shape. A note queued before the upgrade shows its text in the list while it waits, and is sent correctly.
+- Nothing in IndexedDB has to be rewritten, and the database version stays at 1. An old row is converted each time it's read until it's sent.
 - `insertNote` upserts into `notes` and `note_characters`.
-- Before sending, `flush` maps an old-shape row (one that has `note` and no `body`) to the new shape. Nothing in IndexedDB has to be rewritten, and the database version stays at 1.
 - New queued rows are written in the new shape.
 
 ### 6. Design system
 
-To be changed in the Dog-Ear Design System artifact first, then copied into `src/design-system/` and `docs/design_system.zip`, as for collections:
+To be changed in the Dog-Ear Design System artifact first, then copied into `src/design-system/` and `docs/design_system.zip`, as for collections. The design system is regenerated once per pull request.
 
-- `HighlightRow` becomes `NoteRow`, and `HighlightCard` becomes `NoteCard`. In both:
-  - `page` becomes optional, and the text "Whole book" replaces it when it's empty;
-  - a new optional `date` prop is shown in the meta line, used by "Newest first";
-  - `note` becomes `body`.
+**PR A: renames only.**
+
+- `HighlightRow` becomes `NoteRow`, `HighlightCard` becomes `NoteCard`, and their `note` prop becomes `body`.
 - `BookCard`'s `lastHighlight` becomes `lastNote`.
 - The icons `highlight` and `highlight-tab` become `note` and `note-tab`, with the same drawings.
 - `Note` becomes `HelperText`.
-- New: a small sort control. This could be the existing `SegmentedControl` at its small size, if it fits. Otherwise it's a new pattern.
 - Token comments: "Highlight-label swatch" becomes "Note-label swatch", "Quote in the desktop highlight list" becomes "…note list", and so on.
-- The api/ cards and the manifest in the zip are regenerated.
+
+**PR B: additions.**
+
+- **A missing page.** `page` becomes optional in `NoteRow` and `NoteCard`, and a missing page gets a designed treatment rather than a text swap, because neither page slot has room for words:
+  - in `NoteRow`, the small caption above the 76 px number column reads "Whole book" instead of "Page", and the number slot stays empty;
+  - in `NoteCard`, "Whole book" takes the place of "p. N" in the small header type.
+- **Dates.** A new optional `date` prop is shown in the meta line, used by "Newest first".
+- **Field helper line.** `Field` gains an optional `hint`, a small muted line under the control, used for "Optional" under the page field.
+- **Page field clear button.** `TextInput` with `pageNumber` gains an optional clear (×) button, shown when it has a value, labelled "Clear page" for screen readers.
+- **Sort control.** A small sort control, which could be the existing `SegmentedControl` at its small size, if it fits. Otherwise it's a new pattern.
+
+The api/ cards and the manifest in the zip are regenerated each time.
 
 ### 7. Copy and docs
 
-- **Landing page:** the feature tile reads "**Notes**: page, quote and thought, or a thought about the whole book; typed or dictated." The intro line ends "…and keep notes by page number or by voice."
+**PR A:**
+
+- **Landing page:** the feature tile is titled **Notes**, and the intro line ends "…and keep notes by page number or by voice."
 - **Library:** the intro reads "…words, characters, ties and notes", the delete dialog says "{n} notes", and the book switcher's detail line uses the same wording.
 - **README:** the opening paragraph, §1's file list (`components/ Notes`, `offline.js` "notes captured with no signal") and the table names in §3.
 - **RFC 0001 and RFC 0002** both name `highlights` in their sketches. Each gets a one-line note at the top pointing here. Their SQL is updated when they are picked up, not now. RFC 0002's "camera highlights" stays as it is until it's revised.
+
+**PR B:**
+
+- **Landing page:** the feature tile's text reads "Page, quote and thought, or a thought about the whole book; typed or dictated."
+- **Forms and drawer:** the wording in §3 and §4.
 
 ## Security and privacy
 
 - No policy changes meaning. The renames keep every policy attached to its table, and the policies' conditions are untouched.
 - Function security is unchanged: `library_books` and `export_my_data` stay `security invoker`, and `seed_labels` stays `security definer` with a fixed `search_path`, as today.
-- Dropping `characters.notes` loses nothing. Any text left in it becomes a card first, in the same transaction.
+- Dropping `characters.notes` loses nothing. Any text left in it becomes a card first, in the same transaction, and it happens only after no running code uses the column.
+- The check script keeps its recorded counts in a `migration_check` schema that the API doesn't expose, and drops it when the checks pass.
 - The export now carries `format: 2`, so anyone holding old and new exports can tell them apart. Old exports are a top-level array with `highlights`; new ones are an object with `books[].notes`.
 
 ## Alternatives considered
@@ -287,43 +380,67 @@ To be changed in the Dog-Ear Design System artifact first, then copied into `src
 | Alternative | Why not |
 |---|---|
 | Rename only in the UI, keep `highlights` in the database | Leaves a permanent translation layer for anyone reading the schema: queries, migrations, exports and future RFCs. Every future feature makes the rename more expensive. Today the schema has one reader and nothing built on it, so this is the cheapest moment there will be. |
+| Ship everything in one release (this RFC's first draft) | One large pull request mixing a migration that breaks the old site with all the new interface. Hard to review, and hard to roll back. Splitting it puts all the deploy risk in a release with no behaviour change. |
 | Two features: Highlights (page and quote required) and Notes (free) | Two lists, two forms, two sets of labels and two places to search. Readers already use both styles, choosing by book, so one kind of note with an optional quote and page fits how it's used. |
 | Hide the page behind "+ Add page" | Less visible, so readers of long books would forget it. It was considered and declined: the field stays visible and says it is optional. |
-| Keep a `highlights` view over `notes` for a week, for tabs left open on the old version | Saves go through upserts with conflict targets, which would have to work through a view with a renamed column via the API. That is testable, but it's real work to protect a short window for a handful of invited readers. The rollout below handles that window instead. |
+| Stop remembering the page between saves | Fixes the wrong-page mistake, but makes the common case worse: several notes on the same page in a row. The clear button and the "Saved on p. 42" confirmation keep the convenience and catch the mistake. |
+| Keep a `highlights` view over `notes` for a week, for tabs left open on the old version | Saves go through upserts with conflict targets, which would have to work through a view with a renamed column via the API. That is testable, but it's real work to protect a short window for a handful of invited readers. The rollout handles that window instead. |
 | Rename the tables in several releases (add a new table, copy rows, switch, drop) | That's the safe way when many clients run old versions for weeks. Here the site and database deploy minutes apart, so one transaction is simpler and leaves nothing half-done. |
+| Drop `characters.notes` in the rename release | Every card save from a tab still on the old version would fail with "column not found". Stopping its use first and dropping it a week later costs one small extra migration. |
 
 ## Effort
 
-| Part | Estimate |
-|---|---|
-| Migration, `setup.sql`, test copy with seeded data and the checks above | Half a day |
-| Data layer: `useBookData`, `offline.js` (including the old-row mapping), Library and switcher counts, export | Half a day |
-| Notes screen: optional page in three forms, sort control and dates, Whole book divider, character drawer section | 1 day |
-| Design system: renames, optional page, `date`, sort control, artifact, zip regenerated | Half a day |
-| Copy, README, RFC notes, mock backend updated, check on desktop and phone | Half a day |
-| **Total** | **About 2½–3 days** |
+| Part | Release | Estimate |
+|---|---|---|
+| Rename migration, `setup.sql`, check scripts, reverse migration, a test copy with seeded data | PR A | Half a day |
+| Code and copy rename: `useBookData`, `offline.js` (including `queued()` converting old rows), `Characters.jsx` no longer using `characters.notes`, the drawer's Quick facts and Notes about headings, Library and switcher counts, export | PR A | Half a day |
+| Design system renames, artifact and zip regenerated | PR A | A quarter of a day |
+| README, RFC 0001 and 0002 notes, check on desktop and phone | PR A | A quarter of a day |
+| Optional-page migration and its check | PR B | A quarter of a day |
+| Form: optional page, clear button, "Saved on p. N" on both platforms, "Who is it about?" | PR B | Half a day |
+| Lists: sort control, dates, Whole book divider | PR B | Half a day |
+| Character drawer: "+ Add note about Thi Ja" and the pre-filled note form | PR B | Half a day |
+| Design system additions: missing page, `date`, `Field` hint, clear button, sort control | PR B | Half a day |
+| Drop `characters.notes` and its check | Later | A quarter of a day |
+| **Total** | | **About 3½–4 days** |
 
 ## Rollout
 
-1. **Build and test against the test copy** first, including a highlight queued offline with the old app, then flushed by the new one.
+**PR A (the rename):**
+
+1. **Build and test against the test copy** first:
+   - run the check scripts around the migration;
+   - queue a highlight offline with the old app, then open the new one: it shows with its text and is sent;
+   - try the reverse migration.
 2. **Pick a quiet moment.** Warn invited readers, if any are active, that the app will update and that they should reload.
-3. **Apply the migration**, then merge to `main` right away. The site deploys in a minute or two.
-4. **While the site is deploying**, the old site talks to the new database:
+3. **Back up:** `npx supabase db dump --data-only -f backup.sql`, plus the app's Export.
+4. **Run `notes_migration_before.sql`**, apply the migration, then **run `notes_migration_check.sql`**. If it fails, apply the reverse migration, and restore the backup if that isn't enough. Don't deploy.
+5. **Merge to `main`** right away. The site deploys in a minute or two.
+6. **While the site is deploying**, the old site talks to the new database:
    - the book list shows missing counts;
    - a save shows "Could not save the highlight. Try again in a moment." The note stays in the form, so nothing is lost silently;
-   - rows already in the offline queue fail with a "table not found" error, which is neither a network nor a sign-in error, so they stay queued and the new site sends them.
+   - rows already in the offline queue fail with a "table not found" error, which is neither a network nor a sign-in error, so they stay queued and the new site sends them;
+   - character cards still save, because `characters.notes` is still there.
 
-   Reloading after the deploy fixes all three.
-5. **After deploy:**
+   Reloading after the deploy fixes all of these.
+7. **After deploy:**
    - check that the Library counts are right;
-   - check that a note can be saved with a page and without one;
+   - check that a note saves, and that a character card saves;
    - check that the export downloads with `format: 2`;
    - check that a new book gets its four labels.
-6. Mark this RFC Implemented with the pull request linked, and add the pointer notes to RFC 0001 and 0002.
+
+**PR B (the features):**
+
+1. Apply the optional-page migration and its check, then merge. The old site keeps working in between, because it always sends a page.
+2. After deploy, check that a note saves with a page and without one, and that each says where it went.
+
+**About a week after PR A:** apply the column-drop migration and its check, with PR B or on its own.
+
+**Finally:** mark this RFC Implemented with both pull requests linked, and add the pointer notes to RFC 0001 and 0002.
 
 ## Open questions
 
-1. **Character note cards and notes.** Keep both (this RFC), or plan a follow-up that turns cards into notes tagged with one character? Proposal: keep both for now, and revisit after a few weeks of use if "where did I write that about Thi Ja?" turns into a real problem.
+1. **Character cards and notes.** With the cards renamed Quick facts and an obvious place to write notes about a character (§4), is that enough? Or should a follow-up turn the cards into notes about one character? Proposal: keep both, and revisit after a few weeks of use if "where did I write that about Thi Ja?" turns into a real problem.
 2. **The default "Quote" label.** With quotes now a field of every note, is a label called Quote still useful for new books? Proposal: keep the four defaults, since readers can rename them and existing books are untouched, and revisit with open question 1.
 3. **Remembering the sort choice.** Per book on this device (proposed), or one choice for all books?
 4. **Pageless notes in the page order.** First, under "Whole book" (proposed), or last?
@@ -337,6 +454,8 @@ The order for working through both reviews: UX comments 1–15 and engineering c
 1. Does it change the *shape* of the plan, so that other comments depend on how it's settled?
 2. Does it block acceptance?
 3. Does it touch the same section as another comment, so they're cheaper to fix together?
+
+**Update, 2026-12-05:** the blocking comments (UX 1–4 and E1–E5) are Accepted and folded into the design. Still open from steps 1 and 2: [UX 5](#ux-5) and [E6](#e6)–[E10](#e10). Steps 3 and 4 are untouched.
 
 **Quickest way forward:** the author decides E3, UX 3, UX 4 and UX 5 (step 1), plus UX 6, UX 9 and UX 11 (step 3). Everything else can then be resolved in one rewrite, with each comment's status updated.
 
@@ -412,29 +531,37 @@ Each comment says where it applies and starts as **Open**. When one is resolved,
 
 #### Before accepting
 
-<a id="ux-1"></a>**1. The remembered page will attach the wrong page to notes about the whole book.** *Applies to §3, Form.* Status: Open.
+<a id="ux-1"></a>**1. The remembered page will attach the wrong page to notes about the whole book.** *Applies to §3, Form.* Status: **Accepted** (2026-12-05).
 Quick capture keeps the last page between saves. Write a note on p. 42, then a thought about the story, and the second note silently gets p. 42. This is the most likely mistake under the new design, and nobody notices it until later.
 *Suggestion:* show a clear (×) button in the page field whenever it has a value. Make the confirmation say where the note went ("Saved on p. 42" / "Saved, no page") so a mistake shows up at once.
 
+**Resolved in** [§3](#3-notes-without-a-page): a clear (×) button on the page field, and every save says "Saved on p. 42" or "Saved, no page", on both platforms.
+
 ![Left, as proposed: quick capture still shows page 42 from the previous note, the reader writes a thought about the whole story and saves, and the note is silently saved on page 42. Right, suggested: the page field has a clear button, and the confirmation says "Saved on p. 42" or "Saved, no page".](assets/0003-ux-1.svg)
 
-<a id="ux-2"></a>**2. The page field is too narrow for its new label and placeholder.** *Applies to §3, Form; §6.* Status: Open.
+<a id="ux-2"></a>**2. The page field is too narrow for its new label and placeholder.** *Applies to §3, Form; §6.* Status: **Accepted** (2026-12-05).
 On phone the quick-capture page field is 84px wide, with 22px bold digits. "Whole book" won't fit as a placeholder, and "Page (optional)" will wrap or get cut off as a label. A placeholder also disappears as soon as you type, so it can't serve as a label. On desktop, "Whole book" won't fit in `HighlightRow`'s 26px page-number slot (76px wide) either.
 *Suggestion:* keep the label as **Page**, with "Optional" as small helper text under the field (or "Page · optional" in the label's small type), and use "–" as the placeholder. Give `NoteRow` and `NoteCard` a proper design-system treatment for a missing page (for example, a small caption and an empty number slot), not a text swap.
 
+**Resolved in** [§3](#3-notes-without-a-page) and [§6](#6-design-system): the label is "Page" with "Optional" under it and a dash as placeholder, and `NoteRow` and `NoteCard` get a designed missing-page treatment. Its caption says "Whole book" until UX 5 is decided.
+
 ![Left, as proposed: on phone the label "Page (optional)" overflows the 84 px page field and the placeholder "Whole book" is cut off; on desktop "Whole book" in the 26 px page numeral runs into the note text. Right, suggested: the label is "Page" with "Optional" underneath and a dash as placeholder; on desktop a missing page shows a small "No page" caption and an empty number slot.](assets/0003-ux-2.svg)
 
-<a id="ux-3"></a>**3. The character drawer makes the motivating case ambiguous.** *Applies to §4; open question 1.* Status: Open.
+<a id="ux-3"></a>**3. The character drawer makes the motivating case ambiguous.** *Applies to §4; open question 1.* Status: **Accepted** (2026-12-05).
 The drawer would show **Notes** (cards) above **Tagged in notes** (book notes). That gives two ways to write "an observation about Thi Ja", stored in two places, which is exactly the case this RFC was written for. Deferring it to open question 1 means shipping the confusion and seeing whether anyone complains.
 *Suggestion*, with no data migration:
 - add **"+ Add note about Thi Ja"** to the drawer's tagged section, opening the normal note form with the character already chosen and the page empty;
 - rename the cards to something that says what they are for (for example "Quick facts" or "On the card"), so the Notes tab is clearly where your thinking goes.
 
+**Resolved in** [§4](#4-character-note-cards): the cards become "Quick facts" (chosen over "On the card"), and "Notes about Thi Ja" gets "+ Add note about Thi Ja", which opens the normal note form with Thi Ja chosen and no page.
+
 ![Left, as proposed: the drawer for Thi Ja has a Notes section of cards and a Tagged in notes section, so an observation about her could go in either. Right, suggested: the cards become Quick facts, the second section becomes Notes about Thi Ja, and its "+ Add note about Thi Ja" action opens the normal note form with Thi Ja already chosen and the page empty.](assets/0003-ux-3.svg)
 
-<a id="ux-4"></a>**4. "Who is in it?" assumes a scene from the book.** *Applies to §3; §4.* Status: Open.
+<a id="ux-4"></a>**4. "Who is in it?" assumes a scene from the book.** *Applies to §3; §4.* Status: **Accepted** (2026-12-05).
 That question suits a passage. A note about a character isn't something the character is *in*; it's *about* them. The drawer would also say "Tagged", a third word for the same link.
 *Suggestion:* one phrase everywhere. The form asks **"Who is it about?"** and the drawer section reads **"Notes about Thi Ja"**.
+
+**Resolved in** [§3](#3-notes-without-a-page) and [§4](#4-character-note-cards): "Who is it about?" in every form, and "Notes about Thi Ja" in the drawer.
 
 ![Left, as proposed: the note form asks "Who is in it?" for a note about Thi Ja, and the same link is called "in it", "tagged" and "tag" in different places. Right, suggested: the form asks "Who is it about?" and the drawer heading reads "Notes about Thi Ja".](assets/0003-ux-4.svg)
 
@@ -512,35 +639,45 @@ The UX comments are numbered 1–15, so these are numbered E1–E15, and they us
 
 #### Blocking
 
-<a id="e1"></a>**E1. Notes waiting offline would show up blank.** *Applies to §5.* Status: Open.
+<a id="e1"></a>**E1. Notes waiting offline would show up blank.** *Applies to §5.* Status: **Accepted** (2026-12-05).
 §5 maps old queued rows (`note` to `body`) only when `flush` sends them. But `useBookData` also reads the queue to show waiting notes in the list ([`useBookData.js`](../../src/pages/useBookData.js), the `queued()` call in `reload`). The new list renders `body`, so a note queued before the upgrade appears with no text until it syncs, which could be hours if the reader is still offline.
 *Suggestion:* convert old rows inside `queued()` in `offline.js`, so the list and `flush` both only ever see the new shape.
 
+**Resolved in** [§5](#5-offline-queue): `queued()` converts old rows as it reads them, so the list and `flush()` both see `body`.
+
 ![A note queued by the old app is stored with a note field. Left, as proposed: flush converts note to body before sending, but the notes list reads the queue directly, renders body, and shows the waiting note with no text. Right, suggested: queued() converts old rows as it reads them, so the list and flush both get body.](assets/0003-e1.svg)
 
-<a id="e2"></a>**E2. Dropping `characters.notes` breaks saving character cards.** *Applies to §1; §2; Effort.* Status: Open.
+<a id="e2"></a>**E2. Dropping `characters.notes` breaks saving character cards.** *Applies to §1; §2; Effort.* Status: **Accepted** (2026-12-05).
 [`Characters.jsx`](../../src/components/Characters.jsx) sends `notes: null` on every card save, and `cardsOf` still falls back to `c.notes`. Once the column is dropped, every card save from a tab running the old site fails with a "column not found" error, and the new code has to stop sending the field. Neither change is in the rename table or the effort table.
 *Suggestion:* expand, then contract. The rename release stops writing and reading `characters.notes`, and a later release, a week or so after, drops the column (moving any leftover text into cards first, as §2 does).
 
+**Resolved in** [Two releases](#two-releases), [§1](#1-what-gets-renamed) and [§2](#2-the-migration): PR A stops reading and writing the column, and a third migration drops it about a week later.
+
 ![Left, as proposed: one release drops characters.notes, and a tab still running the old app fails every card save with "column notes does not exist". Right, suggested: release A stops the code reading and writing the column; about a week later a second release moves any leftover text into cards and drops it.](assets/0003-e2.svg)
 
-<a id="e3"></a>**E3. Split this into two releases.** *Applies to §2; Effort; Rollout.* Status: Open.
+<a id="e3"></a>**E3. Split this into two releases.** *Applies to §2; Effort; Rollout.* Status: **Accepted** (2026-12-05).
 One migration breaks the old site (the renames) and one doesn't (the optional page). Bundling them with all the new interface makes one large PR that is hard to review and hard to roll back.
 *Suggestion:*
 - **PR A: rename only.** The database rename plus a mechanical code and design-system rename, with no change in behaviour, so "the app works exactly as before" is the test. This release carries all of the deploy-window risk.
 - **PR B: features.** The optional page, sorting, the UX changes, `updated_at` (E11) and, later, the column drop (E2). The optional-page migration only relaxes a rule, and old code always sends a page, so applying it first and deploying afterwards breaks nothing.
 
+**Resolved in** [Two releases](#two-releases), [§2](#2-the-migration), [Effort](#effort) and [Rollout](#rollout): PR A renames with no change in behaviour, and PR B adds the features.
+
 ![PR A renames everything (database, code, design system and copy) and stops using characters.notes, with no change in behaviour; it carries the deploy-window risk. PR B then adds the optional page, sorting, dates, updated_at and the UX changes; its migration only relaxes a rule, so it carries no risk to the old site.](assets/0003-e3.svg)
 
-<a id="e4"></a>**E4. No rollback plan.** *Applies to Rollout.* Status: Open.
+<a id="e4"></a>**E4. No rollback plan.** *Applies to Rollout.* Status: **Accepted** (2026-12-05).
 The renames can be reversed, but the RFC doesn't say how or whether that has been tried.
 *Suggestion:* write the reverse migration alongside the forward one, kept in the RFC or `docs/`, not in `supabase/migrations/`, and try it on the test copy. Right before applying for real, take your own backup (`npx supabase db dump --data-only -f backup.sql`, plus the app's Export). Don't assume the hosting plan's backups cover it.
 
+**Resolved in** [§2, Reverse migrations](#reverse-migrations) and [Rollout](#rollout): a reverse migration for each step, tried on the test copy, and a backup taken right before applying.
+
 ![Back up with npx supabase db dump and the app's Export, apply the forward migration, run the check script. If it passes, merge and deploy. If it fails, apply the reverse migration, already tried on the test copy; if it is still wrong, restore the backup.](assets/0003-e4.svg)
 
-<a id="e5"></a>**E5. Write the checks down as a script.** *Applies to §2, checks; Effort.* Status: Open.
+<a id="e5"></a>**E5. Write the checks down as a script.** *Applies to §2, checks; Effort.* Status: **Accepted** (2026-12-05).
 The repo has no tests, no CI checks and no lint. The "mock backend" in the effort table lives outside the repo. The checks in §2 exist only as prose.
 *Suggestion:* commit `supabase/tests/notes_migration_check.sql`, made of `DO` blocks that raise an error when something is wrong. It should cover row counts against counts recorded beforehand, no function body mentioning highlight, no leftover `highlight*` index or constraint names, RLS for a second account, and four labels on a new book. Run it on the test copy before and after the migration, and on the real project right after applying it.
+
+**Resolved in** [§2, Checks, as a script](#checks-as-a-script) and [Rollout](#rollout): `notes_migration_before.sql` and `notes_migration_check.sql`, run around the migration on the test copy and the real project.
 
 ![A committed SQL script made of DO blocks raises an error when the row counts change, when a function still names highlights, or when other checks fail. It runs on the test copy and on the real project: record counts, migrate, run the checks.](assets/0003-e5.svg)
 
