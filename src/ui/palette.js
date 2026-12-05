@@ -15,7 +15,7 @@ export const coverColor = n => COVER_COLORS[n % COVER_COLORS.length]
 // Collections: the same eight data colours, stored as an index like labels.
 export const collectionColor = i => COVER_COLORS[(i ?? 0) % COVER_COLORS.length]
 
-// Highlight labels: Clue, Quote, Question, Theme, then violet, orange, teal, gray.
+// Note labels: Clue, Quote, Question, Theme, then violet, orange, teal, gray.
 export const LABEL_COLORS = ['#ffe27a', '#9cc2ff', '#ffb3c1', '#a5e3b8', '#d9b8ff', '#ffc999', '#9be7e0', '#d6d6dc']
 export const labelColor = i => LABEL_COLORS[(i ?? 0) % LABEL_COLORS.length]
 export const UNLABELLED = '#a1a1aa'

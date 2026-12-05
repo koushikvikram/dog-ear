@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Accepted (2026-12-05). Ready to build, starting with PR A. Every review comment is resolved and every open question is answered. |
+| **Status** | Accepted (2026-12-05). PR A (the rename) is built; PR B and PR C are next. Every review comment is resolved and every open question is answered. |
 | **Created** | 2026-12-04 |
 | **Last updated** | 2026-12-05 |
 | **Estimate** | About 5–5½ days of focused work, over three pull requests: PR A (rename) about 1½ days, PR B (features) about 2½–3 days, PR C (facts become notes) about 1 day |
@@ -152,7 +152,7 @@ PR A also renames the character drawer's headings and their text (§4): the card
 
 Four files, each applied before its release is deployed. `setup.sql` gets the final-state definitions in the same pull request as each file.
 
-**PR A: `supabase/migrations/2026120X000000_notes_rename.sql`**, applied as one transaction (see [Transactions](#transactions) below):
+**PR A: [`supabase/migrations/20261205000000_notes_rename.sql`](../../supabase/migrations/20261205000000_notes_rename.sql)**, applied as one transaction (see [Transactions](#transactions) below):
 
 ```sql
 -- Highlights become notes: same rows, honest names. No change in behaviour.
@@ -376,7 +376,7 @@ Both run on the test copy first, then on the real project, as part of the [Rollo
 
 #### Reverse migrations
 
-Written alongside the forward ones and tried on the test copy before the real run. They are kept in the RFC or `docs/`, not in `supabase/migrations/`, so they never run by accident.
+Written alongside the forward ones and tried on the test copy before the real run. They are kept in `docs/reverse-migrations/`, not in `supabase/migrations/`, so they never run by accident. PR A's is [`20261205000000_notes_rename.reverse.sql`](../reverse-migrations/20261205000000_notes_rename.reverse.sql).
 
 - **PR A:** rename every table, column and policy back, rename the indexes and constraints with the same `DO` block with the replacement reversed (`note` to `highlight`), then recreate `seed_labels()`, `library_books()` (with its `grant`) and `export_my_data()` exactly as in [`20261203000000_collections.sql`](../../supabase/migrations/20261203000000_collections.sql) and [`20260101000000_schema.sql`](../../supabase/migrations/20260101000000_schema.sql). Then redeploy the previous site.
 - **PR B:** drop the two triggers, `touch_note_updated_at()` and `updated_at`, and recreate `seed_labels()` with Quote. `alter table notes alter column page set not null` works only while no note lacks a page. After that, keep the page optional and roll back only the app code.

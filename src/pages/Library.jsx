@@ -9,7 +9,7 @@ import { usePlatform } from '../ui/usePlatform.js'
 import { AccountMenu, TopRow } from '../ui/chrome.jsx'
 import { ConfirmDialog, FormOverlay } from '../ui/overlays.jsx'
 import { COVER_COLORS, STATUS_COLORS, collectionColor, coverColor } from '../ui/palette.js'
-import { useDraftNames } from '../components/Highlights.jsx'
+import { useDraftNames } from '../components/Notes.jsx'
 import { useCollections } from './useCollections.js'
 
 const STATUSES = ['Reading', 'Finished', 'Paused']
@@ -117,7 +117,7 @@ export default function Library() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 'var(--space-16)', flexWrap: 'wrap', padding: '40px 0 24px' }}>
         <div>
           <h1 className={m ? 'mobile-title' : 'desktop-title'} style={{ margin: 0, letterSpacing: '-0.02em' }}>Your books</h1>
-          <div style={{ marginTop: 6, fontSize: 14, color: 'var(--text-muted)' }}>Physical copies you are reading. Each book keeps its own words, characters, ties and highlights.</div>
+          <div style={{ marginTop: 6, fontSize: 14, color: 'var(--text-muted)' }}>Physical copies you are reading. Each book keeps its own words, characters, ties and notes.</div>
         </div>
         <Button icon="plus" onClick={() => setForm({})}>New book</Button>
       </div>
@@ -139,8 +139,8 @@ export default function Library() {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-16)' }}>
           {shown.map((b, i) => (
             <BookCard key={b.id} title={b.title} author={b.author} color={b.color || coverColor(i)} status={b.status}
-              statusColor={STATUS_COLORS[b.status]} opened={opened(b.last_opened_at)} lastHighlight={ago(b.last_highlight_at)}
-              counts={{ chars: b.chars, ties: b.ties, hl: b.hl, words: b.words }} collections={cardCols(b)} href={'#/book/' + b.id}
+              statusColor={STATUS_COLORS[b.status]} opened={opened(b.last_opened_at)} lastNote={ago(b.last_note_at)}
+              counts={{ chars: b.chars, ties: b.ties, notes: b.notes, words: b.words }} collections={cardCols(b)} href={'#/book/' + b.id}
               onEdit={() => setForm({ book: b })} onDelete={() => setDel(b)} />
           ))}
           {empty && <AddBookCard onClick={() => setForm({})} />}
@@ -153,7 +153,7 @@ export default function Library() {
               : 'No books match. Try a different search or status.'}
         </EmptyState>
       )}
-      {empty && <EmptyState style={{ margin: '16px 0 0', maxWidth: 480 }}>Your shelf is empty. Add the book you are reading now, then start collecting words, characters and highlights.</EmptyState>}
+      {empty && <EmptyState style={{ margin: '16px 0 0', maxWidth: 480 }}>Your shelf is empty. Add the book you are reading now, then start collecting words, characters and notes.</EmptyState>}
     </>
   )
 
@@ -167,7 +167,7 @@ export default function Library() {
       {panel === 'add' && cur && <AddBooksPanel kind={kind} col={col} collection={cur} books={all} onClose={() => setPanel(null)} />}
       {del && (
         <ConfirmDialog title={<>Delete <span>{del.title}</span>?</>} confirmLabel="Delete book" onCancel={() => setDel(null)} onConfirm={() => remove(del)}>
-          This removes the book with its {del.chars} characters, {del.ties} ties, {del.hl} highlights and {del.words} words. You can undo right after.
+          This removes the book with its {del.chars} characters, {del.ties} ties, {del.notes} notes and {del.words} words. You can undo right after.
         </ConfirmDialog>
       )}
     </AppShell>

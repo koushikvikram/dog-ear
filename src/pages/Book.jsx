@@ -10,19 +10,19 @@ import { usePlatform } from '../ui/usePlatform.js'
 import { FormOverlay } from '../ui/overlays.jsx'
 import { coverColor } from '../ui/palette.js'
 import { useBookData } from './useBookData.js'
-import Highlights from '../components/Highlights.jsx'
+import Notes from '../components/Notes.jsx'
 import Characters from '../components/Characters.jsx'
 import Lexicon from '../components/Lexicon.jsx'
 
-const SECTIONS = { hl: Highlights, chars: Characters, words: Lexicon }
+const SECTIONS = { notes: Notes, chars: Characters, words: Lexicon }
 const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many)
 
 export default function Book({ bookId }) {
   const platform = usePlatform(), m = platform === 'mobile'
   const d = useBookData(bookId)
-  const [tab, setTab] = useState('hl')
-  const [focusHl, setFocusHl] = useState(null)   // a highlight chosen from a character, opened on the Highlights tab
-  const openHighlight = id => { setFocusHl(id); setTab('hl') }
+  const [tab, setTab] = useState('notes')
+  const [focusNote, setFocusNote] = useState(null)   // a note chosen from a character, opened on the Notes tab
+  const openNote = id => { setFocusNote(id); setTab('notes') }
   const [switcher, setSwitcher] = useState(false)
   const [queuedN, setQueuedN] = useState(0)
   const [online, setOnline] = useState(navigator.onLine)
@@ -60,9 +60,9 @@ export default function Book({ bookId }) {
     <AppShell platform="mobile">
       <AppHeader title={d.book?.title || 'Book'} backHref="#/" backLabel="Back to Your books" trailing={ready ? sync : null} />
       <AppBody>{body || <Section key={bookId} d={d} platform="mobile" header={() => null} onQueued={refreshQueue}
-        onOpenHighlight={openHighlight} focusId={focusHl} onFocused={() => setFocusHl(null)} />}</AppBody>
+        onOpenNote={openNote} focusId={focusNote} onFocused={() => setFocusNote(null)} />}</AppBody>
       <BottomTabBar items={[
-        { label: 'Highlights', icon: 'highlight-tab', selected: tab === 'hl', onClick: () => setTab('hl') },
+        { label: 'Notes', icon: 'note-tab', selected: tab === 'notes', onClick: () => setTab('notes') },
         { label: 'Characters', icon: 'graph', selected: tab === 'chars', onClick: () => setTab('chars') },
         { label: 'Lexicon', icon: 'lexicon', selected: tab === 'words', onClick: () => setTab('words') },
       ]} />
@@ -71,7 +71,7 @@ export default function Book({ bookId }) {
 
   const subline = !ready ? '' : tab === 'words' ? plural(d.words.length, 'word')
     : tab === 'chars' ? plural(d.characters.length, 'character') + ', ' + plural(d.ties.length, 'tie') + ', ' + plural(d.tieTypes.length, 'tie type')
-      : plural(d.highlights.length, 'highlight') + ' from your copy'
+      : plural(d.notes.length, 'note') + ' from your copy'
   const header = actions => (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap', padding: '28px 0 0' }}>
@@ -86,7 +86,7 @@ export default function Book({ bookId }) {
       <Tabs style={{ marginTop: 18 }} items={[
         { label: 'Lexicon', count: d.words.length, selected: tab === 'words', onClick: () => setTab('words') },
         { label: 'Characters', count: d.characters.length, selected: tab === 'chars', onClick: () => setTab('chars') },
-        { label: 'Highlights', count: d.highlights.length, selected: tab === 'hl', onClick: () => setTab('hl') },
+        { label: 'Notes', count: d.notes.length, selected: tab === 'notes', onClick: () => setTab('notes') },
       ]} />
     </>
   )
@@ -103,7 +103,7 @@ export default function Book({ bookId }) {
           )}
         </div>
         {body || <Section key={bookId} d={d} platform="desktop" header={header} onQueued={refreshQueue}
-          onOpenHighlight={openHighlight} focusId={focusHl} onFocused={() => setFocusHl(null)} />}
+          onOpenNote={openNote} focusId={focusNote} onFocused={() => setFocusNote(null)} />}
       </Container>
       {switcher && <BookSwitcher current={bookId} onClose={() => setSwitcher(false)} />}
     </AppShell>
@@ -137,7 +137,7 @@ function BookSwitcher({ current, onClose }) {
           const on = b.id === current
           return (
             <SelectRow key={b.id} selected={on} aria-pressed={undefined} aria-current={on ? 'true' : undefined} onClick={() => open(b.id)}
-              title={b.title} detail={plural(b.chars, 'character') + ', ' + plural(b.ties, 'tie') + ', ' + plural(b.hl, 'highlight')} />
+              title={b.title} detail={plural(b.chars, 'character') + ', ' + plural(b.ties, 'tie') + ', ' + plural(b.notes, 'note')} />
           )
         })}
       </div>

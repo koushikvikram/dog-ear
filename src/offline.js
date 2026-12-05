@@ -1,6 +1,6 @@
-// Tiny IndexedDB queue for highlights captured with no signal.
+// Tiny IndexedDB queue for notes captured with no signal.
 // Rows carry client-made UUIDs, so a retried flush is an upsert and never a duplicate.
-// A queued highlight is only ever dropped once it is saved, or once its book is confirmed gone.
+// A queued note is only ever dropped once it is saved, or once its book is confirmed gone.
 import { supabase } from './supabase.js'
 
 const DB = 'dogear', STORE = 'queue'
@@ -18,7 +18,15 @@ const tx = async (mode, fn) => {
     t.onerror = () => rej(t.error)
   })
 }
-export const queued = () => tx('readonly', s => s.getAll()).catch(() => [])
+// Rows queued before highlights became notes say `note` where they now say `body`. Every reader of the queue
+// gets the new shape, so an old row shows its text while it waits and is sent to the right column.
+// Nothing in IndexedDB is rewritten: an old row is converted each time it is read, until it is sent.
+const upgrade = op => {
+  if (!op?.row || !('note' in op.row) || 'body' in op.row) return op
+  const { note, ...row } = op.row
+  return { ...op, row: { ...row, body: note } }
+}
+export const queued = () => tx('readonly', s => s.getAll()).then(ops => (ops || []).map(upgrade)).catch(() => [])
 export const enqueue = op => tx('readwrite', s => s.put(op))
 const drop = id => tx('readwrite', s => s.delete(id))
 
@@ -29,20 +37,20 @@ export const isNetworkError = e =>
 const isAuthError = e =>
   /^PGRST30/.test(e?.code || '') || e?.status === 401 || /jwt|token|not authenticated|unauthori[sz]ed/i.test(e?.message || '')
 
-export async function insertHighlight(row, charIds) {
-  const { error } = await supabase.from('highlights').upsert(row, { onConflict: 'id' })
+export async function insertNote(row, charIds) {
+  const { error } = await supabase.from('notes').upsert(row, { onConflict: 'id' })
   if (error) throw error
   if (!charIds.length) return
-  const { error: e2 } = await supabase.from('highlight_characters').upsert(
-    charIds.map(character_id => ({ highlight_id: row.id, character_id })),
-    { onConflict: 'highlight_id,character_id', ignoreDuplicates: true })
+  const { error: e2 } = await supabase.from('note_characters').upsert(
+    charIds.map(character_id => ({ note_id: row.id, character_id })),
+    { onConflict: 'note_id,character_id', ignoreDuplicates: true })
   if (!e2) return
-  // 23503: a tagged character was removed in the meantime. Keep the highlight and the characters still there.
+  // 23503: a tagged character was removed in the meantime. Keep the note and the characters still there.
   if (e2.code === '23503') {
     const { data, error: e3 } = await supabase.from('characters').select('id').in('id', charIds)
     if (e3) throw e3
     const still = charIds.filter(id => data.some(c => c.id === id))
-    if (still.length < charIds.length) return insertHighlight(row, still)
+    if (still.length < charIds.length) return insertNote(row, still)
   }
   throw e2
 }
@@ -63,7 +71,7 @@ async function run() {
   if (!session) return { sent: 0, left: (await queued()).length }
   let sent = 0
   for (const op of await queued()) {
-    try { await insertHighlight(op.row, op.charIds); await drop(op.id); sent++ }
+    try { await insertNote(op.row, op.charIds); await drop(op.id); sent++ }
     catch (e) {
       if (isNetworkError(e) || isAuthError(e)) break   // try again later; nothing is lost
       if (await bookGone(op.row.book_id)) await drop(op.id)

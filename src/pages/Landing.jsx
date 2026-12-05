@@ -19,7 +19,7 @@ export default function Landing() {
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-12)', marginTop: m ? 'var(--space-8)' : 'var(--space-32)' }}>
       <FeatureTile icon="lexicon" color="var(--palette-blue)" title="Lexicon">Words you looked up, with a dictionary search.</FeatureTile>
       <FeatureTile icon="graph" color="var(--palette-green)" title="Character graph">Draw ties between characters on an endless canvas.</FeatureTile>
-      <FeatureTile icon="highlight" color="var(--palette-yellow)" title="Highlights">Page, quote and thought, typed or dictated.</FeatureTile>
+      <FeatureTile icon="note" color="var(--palette-yellow)" title="Notes">Page, quote and thought, typed or dictated.</FeatureTile>
     </div>
   )
   const card = (
@@ -36,7 +36,7 @@ export default function Landing() {
       <Eyebrow style={{ color: 'var(--accent)' }}>Invite only</Eyebrow>
       <h1 className={m ? 'mobile-display' : 'desktop-display'} style={{ margin: '12px 0 0' }}>Notes for the books you hold in your hands.</h1>
       <p className={m ? 'mobile-lede' : 'desktop-lede'} style={{ margin: '18px 0 0', color: 'var(--text-muted)', maxWidth: 520 }}>
-        Keep a word list, map who is tied to whom, and capture highlights by page number or voice. Works on your phone while you read.
+        Keep a word list, map who is tied to whom, and keep notes by page number or by voice. Works on your phone while you read.
         Every book keeps its own notes, private to you.
       </p>
       {m ? null : features}
