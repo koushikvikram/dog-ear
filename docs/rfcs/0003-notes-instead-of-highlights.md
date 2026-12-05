@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft. Every review comment is resolved and every open question is answered, so it's ready for a decision on acceptance. |
+| **Status** | Accepted (2026-12-05). Ready to build, starting with PR A. Every review comment is resolved and every open question is answered. |
 | **Created** | 2026-12-04 |
 | **Last updated** | 2026-12-05 |
 | **Estimate** | About 5–5½ days of focused work, over three pull requests: PR A (rename) about 1½ days, PR B (features) about 2½–3 days, PR C (facts become notes) about 1 day |
