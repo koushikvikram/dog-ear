@@ -346,11 +346,11 @@ Settle these before rewriting anything, because the other comments slot in aroun
 
 | # | Comment | Why first | Author's decision? |
 |---|---|---|---|
-| E3 | Split into PR A (rename only) and PR B (features) | Decides which release every other change goes in, and rewrites §2, Effort and Rollout. | Yes: approve the split |
-| UX 3 | Character drawer: two "Notes" sections | It's the motivating use case. The answer changes §4, the rename table and the design system. | Yes: rename the cards? Add "+ Add note about Thi Ja"? |
-| UX 4 | "Who is in it?" → "Who is it about?" | Wording used across the forms, the drawer and the copy. Decide it alongside UX 3. | Yes, quick |
-| UX 5 | "Whole book" → "No page" | Wording again, and it decides the design-system treatment UX 2 needs. | Yes, quick |
-| E2 | Expand then contract for `characters.notes` | Decides what goes in PR A (stop writing the column) and what goes later (drop it). | No, it follows from E3 |
+| [E3](#e3) | Split into PR A (rename only) and PR B (features) | Decides which release every other change goes in, and rewrites §2, Effort and Rollout. | Yes: approve the split |
+| [UX 3](#ux-3) | Character drawer: two "Notes" sections | It's the motivating use case. The answer changes §4, the rename table and the design system. | Yes: rename the cards? Add "+ Add note about Thi Ja"? |
+| [UX 4](#ux-4) | "Who is in it?" → "Who is it about?" | Wording used across the forms, the drawer and the copy. Decide it alongside UX 3. | Yes, quick |
+| [UX 5](#ux-5) | "Whole book" → "No page" | Wording again, and it decides the design-system treatment UX 2 needs. | Yes, quick |
+| [E2](#e2) | Expand then contract for `characters.notes` | Decides what goes in PR A (stop writing the column) and what goes later (drop it). | No, it follows from E3 |
 
 #### Step 2: fixes needed before acceptance
 
@@ -358,13 +358,13 @@ Mostly correctness and safety. They need little judgment once step 1 is settled.
 
 | # | Comment | Where | Notes |
 |---|---|---|---|
-| E1 | Offline notes would show blank | §5 | A real bug in the design. Convert old rows in `queued()`. |
-| UX 1 | Remembered page attaches the wrong page | §3 Form | The most likely mistake a reader will make. Needs a clear button and a "Saved on p. 42" confirmation. |
-| UX 2 | Page field too narrow; no design for a missing page | §3, §6 | Depends on UX 5's wording. |
-| E4 | Rollback plan and backup | Rollout | Write the reverse migration and add a backup step. |
-| E5 | Write the checks down as a SQL script | §2, Effort | Without it, "verified" just means "looked at". |
-| E6, E7, E8 | Rename names with code, explicit `grant`, transaction behaviour | §2 | Not blocking, but they rewrite the same SQL as E3 and E5, so do them in the same pass. |
-| E9, E10 | Real deploy window (about 10 min), README §2.2 and `setup.sql` | Rollout, §7, Effort | Same reason: these sections are being rewritten for E3 anyway. |
+| [E1](#e1) | Offline notes would show blank | §5 | A real bug in the design. Convert old rows in `queued()`. |
+| [UX 1](#ux-1) | Remembered page attaches the wrong page | §3 Form | The most likely mistake a reader will make. Needs a clear button and a "Saved on p. 42" confirmation. |
+| [UX 2](#ux-2) | Page field too narrow; no design for a missing page | §3, §6 | Depends on UX 5's wording. |
+| [E4](#e4) | Rollback plan and backup | Rollout | Write the reverse migration and add a backup step. |
+| [E5](#e5) | Write the checks down as a SQL script | §2, Effort | Without it, "verified" just means "looked at". |
+| [E6](#e6), [E7](#e7), [E8](#e8) | Rename names with code, explicit `grant`, transaction behaviour | §2 | Not blocking, but they rewrite the same SQL as E3 and E5, so do them in the same pass. |
+| [E9](#e9), [E10](#e10) | Real deploy window (about 10 min), README §2.2 and `setup.sql` | Rollout, §7, Effort | Same reason: these sections are being rewritten for E3 anyway. |
 
 #### Step 3: making date sorting useful for following a theory (PR B)
 
@@ -372,13 +372,13 @@ These belong together, because each only half-works without the others. They don
 
 | # | Comment | Notes |
 |---|---|---|
-| UX 6 | Oldest-first option for date order | Author's decision: a direction toggle, or "By date" with oldest first? |
-| UX 7 | Show dates all the time | Small change to the design system. |
-| E11 | Add `updated_at` | Cheap in PR B, and makes UX 7 and UX 15 better. |
-| UX 8 | Drawer follows the sort choice; phone label filter as a known gap | The drawer part is small. The phone filter goes under Non-goals. |
-| UX 11 | Sort choice per book, always visible | Answers open question 3. Author's decision. |
-| UX 9 | "Theory" replaces "Quote" as a default label | Answers open question 2. Author's decision. The cheapest theory-tracking feature of all. |
-| UX 10 | One-time "Highlights are now Notes" bar | Ships with whichever PR first shows the new name, which is PR A if A renames the copy too. |
+| [UX 6](#ux-6) | Oldest-first option for date order | Author's decision: a direction toggle, or "By date" with oldest first? |
+| [UX 7](#ux-7) | Show dates all the time | Small change to the design system. |
+| [E11](#e11) | Add `updated_at` | Cheap in PR B, and makes UX 7 and UX 15 better. |
+| [UX 8](#ux-8) | Drawer follows the sort choice; phone label filter as a known gap | The drawer part is small. The phone filter goes under Non-goals. |
+| [UX 11](#ux-11) | Sort choice per book, always visible | Answers open question 3. Author's decision. |
+| [UX 9](#ux-9) | "Theory" replaces "Quote" as a default label | Answers open question 2. Author's decision. The cheapest theory-tracking feature of all. |
+| [UX 10](#ux-10) | One-time "Highlights are now Notes" bar | Ships with whichever PR first shows the new name, which is PR A if A renames the copy too. |
 
 #### Step 4: final pass
 
@@ -386,14 +386,14 @@ Wording and small points that don't affect anything else:
 
 | # | Comment |
 |---|---|
-| UX 12 | Landing page copy |
-| UX 13 | Main field placeholder |
-| UX 14 | Accessibility details, a short checklist for the build |
-| UX 15 | Encourage new notes over edits |
-| E12 | Comment on the `notes` count |
-| E13 | No action, already checked |
-| E14 | `HelperText` goes in PR A |
-| E15 | Name the old export format |
+| [UX 12](#ux-12) | Landing page copy |
+| [UX 13](#ux-13) | Main field placeholder |
+| [UX 14](#ux-14) | Accessibility details, a short checklist for the build |
+| [UX 15](#ux-15) | Encourage new notes over edits |
+| [E12](#e12) | Comment on the `notes` count |
+| [E13](#e13) | No action, already checked |
+| [E14](#e14) | `HelperText` goes in PR A |
+| [E15](#e15) | Name the old export format |
 
 #### Likely outcomes
 
@@ -412,66 +412,66 @@ Each comment says where it applies and starts as **Open**. When one is resolved,
 
 #### Before accepting
 
-**1. The remembered page will attach the wrong page to notes about the whole book.** *Applies to §3, Form.* Status: Open.
+<a id="ux-1"></a>**1. The remembered page will attach the wrong page to notes about the whole book.** *Applies to §3, Form.* Status: Open.
 Quick capture keeps the last page between saves. Write a note on p. 42, then a thought about the story, and the second note silently gets p. 42. This is the most likely mistake under the new design, and nobody notices it until later.
 *Suggestion:* show a clear (×) button in the page field whenever it has a value. Make the confirmation say where the note went ("Saved on p. 42" / "Saved, no page") so a mistake shows up at once.
 
-**2. The page field is too narrow for its new label and placeholder.** *Applies to §3, Form; §6.* Status: Open.
+<a id="ux-2"></a>**2. The page field is too narrow for its new label and placeholder.** *Applies to §3, Form; §6.* Status: Open.
 On phone the quick-capture page field is 84px wide, with 22px bold digits. "Whole book" won't fit as a placeholder, and "Page (optional)" will wrap or get cut off as a label. A placeholder also disappears as soon as you type, so it can't serve as a label. On desktop, "Whole book" won't fit in `HighlightRow`'s 26px page-number slot (76px wide) either.
 *Suggestion:* keep the label as **Page**, with "Optional" as small helper text under the field (or "Page · optional" in the label's small type), and use "–" as the placeholder. Give `NoteRow` and `NoteCard` a proper design-system treatment for a missing page (for example, a small caption and an empty number slot), not a text swap.
 
-**3. The character drawer makes the motivating case ambiguous.** *Applies to §4; open question 1.* Status: Open.
+<a id="ux-3"></a>**3. The character drawer makes the motivating case ambiguous.** *Applies to §4; open question 1.* Status: Open.
 The drawer would show **Notes** (cards) above **Tagged in notes** (book notes). That gives two ways to write "an observation about Thi Ja", stored in two places, which is exactly the case this RFC was written for. Deferring it to open question 1 means shipping the confusion and seeing whether anyone complains.
 *Suggestion*, with no data migration:
 - add **"+ Add note about Thi Ja"** to the drawer's tagged section, opening the normal note form with the character already chosen and the page empty;
 - rename the cards to something that says what they are for (for example "Quick facts" or "On the card"), so the Notes tab is clearly where your thinking goes.
 
-**4. "Who is in it?" assumes a scene from the book.** *Applies to §3; §4.* Status: Open.
+<a id="ux-4"></a>**4. "Who is in it?" assumes a scene from the book.** *Applies to §3; §4.* Status: Open.
 That question suits a passage. A note about a character isn't something the character is *in*; it's *about* them. The drawer would also say "Tagged", a third word for the same link.
 *Suggestion:* one phrase everywhere. The form asks **"Who is it about?"** and the drawer section reads **"Notes about Thi Ja"**.
 
 #### Should fix
 
-**5. "Whole book" claims more than the data knows.** *Applies to §3, Lists; §6.* Status: Open.
+<a id="ux-5"></a>**5. "Whole book" claims more than the data knows.** *Applies to §3, Lists; §6.* Status: Open.
 A note with no page might be about chapter 4, a theme or one character. The data only says there is no page.
 *Suggestion:* use **"No page"** on individual notes. Either drop the divider in page order (an empty page slot reads clearly when every other row has one) or call it something like "Not tied to a page".
 
-**6. "Newest first" is backwards for following a theory.** *Applies to §3, Lists.* Status: Open.
+<a id="ux-6"></a>**6. "Newest first" is backwards for following a theory.** *Applies to §3, Lists.* Status: Open.
 A change of mind reads top to bottom from oldest to newest. Newest first is right for capture on phone, but not for review.
 *Suggestion:* let the date order switch between newest and oldest, or name the option "By date" with a direction toggle.
 
-**7. Show dates all the time.** *Applies to §3, Lists; §6.* Status: Open.
+<a id="ux-7"></a>**7. Show dates all the time.** *Applies to §3, Lists; §6.* Status: Open.
 Content that appears only in one sort order is disorienting, and a date helps in page order too ("when did I think that?").
 *Suggestion:* show a muted date in the details line on every note, shortened on phone ("4 Dec").
 
-**8. Following a theory needs filters, and the phone has none.** *Applies to §3, Lists and Character drawer.* Status: Open.
+<a id="ux-8"></a>**8. Following a theory needs filters, and the phone has none.** *Applies to §3, Lists and Character drawer.* Status: Open.
 Following a theory means narrowing to one label or one character, then reading in date order. The drawer list sorts only by page, and the phone list can't filter at all.
 *Suggestion:* the drawer list follows the same sort choice as the main list. Filtering by label on phone can wait, but list it as a known gap under Non-goals.
 
-**9. Replace the default "Quote" label with "Theory" for new books.** *Applies to open question 2.* Status: Open.
+<a id="ux-9"></a>**9. Replace the default "Quote" label with "Theory" for new books.** *Applies to open question 2.* Status: Open.
 With quotes a field on every note, the "Quote" label mostly repeats information. Meanwhile the reader tracks theories and has no label for them. **Theory**, combined with date order, gives theory tracking with nothing new to build. Existing books keep their labels.
 
-**10. Tell people about the rename once.** *Applies to §7; Rollout.* Status: Open.
+<a id="ux-10"></a>**10. Tell people about the rename once.** *Applies to §7; Rollout.* Status: Open.
 Anyone who has used the app will open a book and find Highlights gone.
 *Suggestion:* show a one-time dismissible `HintBar` on the Notes tab: "Highlights are now Notes. The page is optional, so you can write about the whole book."
 
 #### Smaller points
 
-**11. Sort choice per book.** *Applies to open question 3.* Status: Open.
+<a id="ux-11"></a>**11. Sort choice per book.** *Applies to open question 3.* Status: Open.
 Keep it per book, because the reader's habits differ by book length. That only works if the control is always visible above the list and shows the current choice.
 
-**12. Landing page copy.** *Applies to §7.* Status: Open.
+<a id="ux-12"></a>**12. Landing page copy.** *Applies to §7.* Status: Open.
 "page, quote and thought, or a thought about the whole book; typed or dictated" is clunky. *Suggestion:* "Your thoughts, with a page and a quote when you want them. Typed or dictated."
 
-**13. Main field placeholder.** *Applies to §3, Form.* Status: Open.
+<a id="ux-13"></a>**13. Main field placeholder.** *Applies to §3, Form.* Status: Open.
 "What stuck with you?" still leans towards a passage. *Suggestion:* something like "What are you thinking?", which fits both kinds of note.
 
-**14. Accessibility.** *Applies to §3; §6.* Status: Open.
+<a id="ux-14"></a>**14. Accessibility.** *Applies to §3; §6.* Status: Open.
 - The sort control is a labelled radio group ("Sort notes").
 - A missing page reads as text to screen readers, not as an empty cell.
 - Each row's opening text says "No page" or "Page 42".
 
-**15. Editing loses old thinking.** *Applies to §3, Lists.* Status: Open.
+<a id="ux-15"></a>**15. Editing loses old thinking.** *Applies to §3, Lists.* Status: Open.
 If a reader rewrites a note when their theory changes, the old version is gone, and date order can't show the change. This RFC doesn't need to fix it, but the empty state or hint could suggest "Add a new note when your view changes."
 
 ### Engineering review (2026-12-04, Claude as Principal Full Stack Engineer)
@@ -482,65 +482,65 @@ The UX comments are numbered 1–15, so these are numbered E1–E15, and they us
 
 #### Blocking
 
-**E1. Notes waiting offline would show up blank.** *Applies to §5.* Status: Open.
+<a id="e1"></a>**E1. Notes waiting offline would show up blank.** *Applies to §5.* Status: Open.
 §5 maps old queued rows (`note` to `body`) only when `flush` sends them. But `useBookData` also reads the queue to show waiting notes in the list ([`useBookData.js`](../../src/pages/useBookData.js), the `queued()` call in `reload`). The new list renders `body`, so a note queued before the upgrade appears with no text until it syncs, which could be hours if the reader is still offline.
 *Suggestion:* convert old rows inside `queued()` in `offline.js`, so the list and `flush` both only ever see the new shape.
 
-**E2. Dropping `characters.notes` breaks saving character cards.** *Applies to §1; §2; Effort.* Status: Open.
+<a id="e2"></a>**E2. Dropping `characters.notes` breaks saving character cards.** *Applies to §1; §2; Effort.* Status: Open.
 [`Characters.jsx`](../../src/components/Characters.jsx) sends `notes: null` on every card save, and `cardsOf` still falls back to `c.notes`. Once the column is dropped, every card save from a tab running the old site fails with a "column not found" error, and the new code has to stop sending the field. Neither change is in the rename table or the effort table.
 *Suggestion:* expand, then contract. The rename release stops writing and reading `characters.notes`, and a later release, a week or so after, drops the column (moving any leftover text into cards first, as §2 does).
 
-**E3. Split this into two releases.** *Applies to §2; Effort; Rollout.* Status: Open.
+<a id="e3"></a>**E3. Split this into two releases.** *Applies to §2; Effort; Rollout.* Status: Open.
 One migration breaks the old site (the renames) and one doesn't (the optional page). Bundling them with all the new interface makes one large PR that is hard to review and hard to roll back.
 *Suggestion:*
 - **PR A: rename only.** The database rename plus a mechanical code and design-system rename, with no change in behaviour, so "the app works exactly as before" is the test. This release carries all of the deploy-window risk.
 - **PR B: features.** The optional page, sorting, the UX changes, `updated_at` (E11) and, later, the column drop (E2). The optional-page migration only relaxes a rule, and old code always sends a page, so applying it first and deploying afterwards breaks nothing.
 
-**E4. No rollback plan.** *Applies to Rollout.* Status: Open.
+<a id="e4"></a>**E4. No rollback plan.** *Applies to Rollout.* Status: Open.
 The renames can be reversed, but the RFC doesn't say how or whether that has been tried.
 *Suggestion:* write the reverse migration alongside the forward one, kept in the RFC or `docs/`, not in `supabase/migrations/`, and try it on the test copy. Right before applying for real, take your own backup (`npx supabase db dump --data-only -f backup.sql`, plus the app's Export). Don't assume the hosting plan's backups cover it.
 
-**E5. Write the checks down as a script.** *Applies to §2, checks; Effort.* Status: Open.
+<a id="e5"></a>**E5. Write the checks down as a script.** *Applies to §2, checks; Effort.* Status: Open.
 The repo has no tests, no CI checks and no lint. The "mock backend" in the effort table lives outside the repo. The checks in §2 exist only as prose.
 *Suggestion:* commit `supabase/tests/notes_migration_check.sql`, made of `DO` blocks that raise an error when something is wrong. It should cover row counts against counts recorded beforehand, no function body mentioning highlight, no leftover `highlight*` index or constraint names, RLS for a second account, and four labels on a new book. Run it on the test copy before and after the migration, and on the real project right after applying it.
 
 #### Should fix
 
-**E6. Rename indexes and constraints with code, not a hand-written list.** *Applies to §2.* Status: Open.
+<a id="e6"></a>**E6. Rename indexes and constraints with code, not a hand-written list.** *Applies to §2.* Status: Open.
 The sketch leaves "…and likewise each constraint" to be filled in by hand. A missed name is merely untidy, while a mistyped one fails the whole migration (safely, since it rolls back).
 *Suggestion:* use a `DO` block that loops over `pg_constraint` and `pg_indexes` for the three tables and swaps the `highlight` prefix for `note`. E5's script then confirms nothing is left over.
 
-**E7. Recreated functions lose their permissions.** *Applies to §2.* Status: Open.
+<a id="e7"></a>**E7. Recreated functions lose their permissions.** *Applies to §2.* Status: Open.
 Dropping and recreating `library_books()` relies on Supabase's default permissions to let `authenticated` call it again. That worked for collections, but it should be explicit.
 *Suggestion:* add `grant execute on function library_books() to authenticated;` after recreating it.
 
-**E8. Transactions differ between the two ways of applying migrations.** *Applies to §2.* Status: Open.
+<a id="e8"></a>**E8. Transactions differ between the two ways of applying migrations.** *Applies to §2.* Status: Open.
 The repo's existing migrations don't use `begin`/`commit`, but the sketch does. `npx supabase db push` may wrap each file in its own transaction, which an inner `commit` would end early. The SQL editor behaves differently.
 *Suggestion:* on the test copy, check that a failure halfway through leaves nothing applied, for both routes in README §2.2, and match the repo's existing style.
 
-**E9. The deploy window is longer than "a minute or two".** *Applies to Rollout.* Status: Open.
+<a id="e9"></a>**E9. The deploy window is longer than "a minute or two".** *Applies to Rollout.* Status: Open.
 The Pages build and deploy takes about two minutes. On top of that, Pages lets browsers cache `index.html` for about 10 minutes, so someone opening the app normally, rather than reloading, may get the old site for that long. The app has no service worker, so a normal reload does fix it.
 *Suggestion:* the rollout should say "up to about 10 minutes", and the post-deploy checks should use a hard reload.
 
-**E10. README §2.2 and `setup.sql` are missing from the plan.** *Applies to §7; Effort.* Status: Open.
+<a id="e10"></a>**E10. README §2.2 and `setup.sql` are missing from the plan.** *Applies to §7; Effort.* Status: Open.
 §7 lists README §1 and §3. But §2.2 has the "Check it worked" list of table names, and it needs an "Already set up before notes?" paragraph like the ones for earlier migrations. `setup.sql` is mentioned in §2 but not in the effort table.
 *Suggestion:* add both to §7 and to the effort table.
 
-**E11. Add `updated_at` while the table is being changed anyway.** *Applies to §3, Lists; UX comment 15.* Status: Open.
+<a id="e11"></a>**E11. Add `updated_at` while the table is being changed anyway.** *Applies to §3, Lists; UX comment 15.* Status: Open.
 Sorting by date and UX comment 15 (editing loses old thinking) both get better if the app knows when a note last changed. One column plus a trigger costs almost nothing in PR B. Adding it later means another migration.
 
 #### Nits
 
-**E12. `library_books()` returns `notes` as a count.** *Applies to §1.* Status: Open.
+<a id="e12"></a>**E12. `library_books()` returns `notes` as a count.** *Applies to §1.* Status: Open.
 That matches the existing `chars`, `ties` and `words`, so keep it, but add a comment, because `b.notes` reads like a list.
 
-**E13. Renamed app identifiers are safe.** *Applies to §1.* Status: Open.
+<a id="e13"></a>**E13. Renamed app identifiers are safe.** *Applies to §1.* Status: Open.
 `d.highlights` becomes `d.notes`, and the tab key `'hl'` becomes `'notes'`. Neither is stored nor part of a URL, so nothing outside the code depends on them. Checked.
 
-**E14. Renaming `Note` to `HelperText` isn't part of the feature.** *Applies to §6.* Status: Open.
+<a id="e14"></a>**E14. Renaming `Note` to `HelperText` isn't part of the feature.** *Applies to §6.* Status: Open.
 Fine to include, since the design system is being regenerated anyway. Put it in PR A with the other renames.
 
-**E15. Name the old export format.** *Applies to §7; Security and privacy.* Status: Open.
+<a id="e15"></a>**E15. Name the old export format.** *Applies to §7; Security and privacy.* Status: Open.
 `format: 2` implies that today's export is format 1. Say so in the README, so old files can be identified.
 
 #### Estimate
