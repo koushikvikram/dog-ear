@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| **Status** | Draft. The blocking review comments are resolved, so it's ready for a decision on acceptance. |
+| **Status** | Draft. The blocking review comments and the rest of triage steps 1 and 2 are resolved, so it's ready for a decision on acceptance. |
 | **Created** | 2026-12-04 |
 | **Last updated** | 2026-12-05 |
 | **Estimate** | About 3½–4 days of focused work, over two pull requests: PR A (rename) about 1½ days, PR B (features) about 2–2½ days |
 | **Depends on** | Nothing. Should land before RFC 0001 or 0002 are built, since both name the highlight tables. |
-| **Reviews** | [UX review](#ux-review-2026-12-04-claude-as-ux-reviewer), 2026-12-04: accept with changes. UX 1–4 Accepted, 11 comments open<br>[Engineering review](#engineering-review-2026-12-04-claude-as-principal-full-stack-engineer), 2026-12-04: accept with changes. E1–E5 Accepted, 10 comments open<br>[Triage](#triage-2026-12-04): the order to address both reviews |
+| **Reviews** | [UX review](#ux-review-2026-12-04-claude-as-ux-reviewer), 2026-12-04: accept with changes. UX 1–5 Accepted, 10 comments open<br>[Engineering review](#engineering-review-2026-12-04-claude-as-principal-full-stack-engineer), 2026-12-04: accept with changes. E1–E10 Accepted, 5 comments open<br>[Triage](#triage-2026-12-04): the order to address both reviews |
 
 ## Contents
 
@@ -56,7 +56,7 @@ That mismatch showed up in real use:
 
 - The feature is called Notes everywhere a person sees it: tabs, buttons, empty states, the book card, the landing page and the export.
 - The database uses the same word. The tables, columns, functions and export keys say `note`, so nobody reading the schema has to remember that "highlight means note".
-- A note can be saved without a page. It then reads "Whole book" wherever a page number would show.
+- A note can be saved without a page. It then reads "No page" wherever a page number would show.
 - The page field stays visible on every form and is marked optional. It isn't hidden behind a toggle.
 - A page remembered from the previous note can't end up on a note by accident: it can be cleared in one tap, and every save says where the note went.
 - Notes can be listed by page or by date written, on both desktop and phone.
@@ -106,7 +106,7 @@ That mismatch showed up in real use:
 
 ## Proposed design
 
-The SQL below is a sketch written against the current schema. It has not been run. Test it on a copy of the database (`npx supabase start` with the migrations applied, plus some seeded highlights, labels, tags and a queued offline row) before building.
+The SQL below is a sketch written against the current schema. Only the `DO` block that renames indexes and constraints has been run: on Postgres 16, against the highlight tables as `20260101000000_schema.sql` creates them, forward and in reverse. Test it on a copy of the database (`npx supabase start` with the migrations applied, plus some seeded highlights, labels, tags and a queued offline row) before building.
 
 ### Two releases
 
@@ -150,11 +150,11 @@ PR A also renames the character drawer's headings and their text (§4): the card
 
 Three files, each applied before its release is deployed. `setup.sql` gets the final-state definitions in the same pull request as each file.
 
-**PR A: `supabase/migrations/2026120X000000_notes_rename.sql`**, in one transaction:
+**PR A: `supabase/migrations/2026120X000000_notes_rename.sql`**, applied as one transaction (see [Transactions](#transactions) below):
 
 ```sql
 -- Highlights become notes: same rows, honest names. No change in behaviour.
-begin;
+-- No begin/commit, like the other migrations: both ways of applying it run the file as one transaction.
 
 -- Tables and columns. Postgres renames in place: rows, foreign keys, indexes, check constraints,
 -- triggers and RLS policies are attached by internal id and follow the rename.
@@ -164,16 +164,32 @@ alter table highlight_labels rename to note_labels;
 alter table highlight_characters rename to note_characters;
 alter table note_characters rename column highlight_id to note_id;
 
--- Names that still say highlight (indexes and constraints keep their old names on a table rename).
-alter index highlights_pkey rename to notes_pkey;
-alter index highlights_book_id_page_idx rename to notes_book_id_page_idx;
-alter index highlight_labels_pkey rename to note_labels_pkey;
-alter index highlight_labels_book_id_idx rename to note_labels_book_id_idx;
-alter index highlight_characters_pkey rename to note_characters_pkey;
-alter index highlight_characters_character_id_idx rename to note_characters_character_id_idx;
--- …and likewise each constraint, e.g.:
-alter table notes rename constraint highlights_book_id_fkey to notes_book_id_fkey;
--- (list them with: select conname from pg_constraint where conname like 'highlight%';)
+-- Indexes and constraints keep their old names on a table rename. Rename every one that still says
+-- highlight, found from the catalog rather than listed by hand: highlights_pkey becomes notes_pkey,
+-- highlight_characters_highlight_id_fkey becomes note_characters_note_id_fkey, and so on.
+-- Renaming a primary-key or unique constraint renames its index too, so constraints go first
+-- and the second loop meets only the plain indexes.
+do $$
+declare r record;
+begin
+  for r in
+    select conrelid::regclass as tbl, conname
+    from pg_constraint
+    where conrelid in ('notes'::regclass, 'note_labels'::regclass, 'note_characters'::regclass)
+      and conname like '%highlight%'
+  loop
+    execute format('alter table %s rename constraint %I to %I', r.tbl, r.conname, replace(r.conname, 'highlight', 'note'));
+  end loop;
+
+  for r in
+    select indexname
+    from pg_indexes
+    where schemaname = 'public' and tablename in ('notes', 'note_labels', 'note_characters')
+      and indexname like '%highlight%'
+  loop
+    execute format('alter index %I rename to %I', r.indexname, replace(r.indexname, 'highlight', 'note'));
+  end loop;
+end $$;
 
 alter policy own_highlights on notes rename to own_notes;
 alter policy own_hl_chars on note_characters rename to own_note_characters;
@@ -203,6 +219,9 @@ language sql stable security invoker as $$
     (select coalesce(array_agg(bc.collection_id order by bc.added_at), '{}') from book_collections bc where bc.book_id = b.id)
   from books b where b.deleted_at is null order by b.last_opened_at desc
 $$;
+-- Dropping the function dropped its permissions. Say who may call the new one rather than relying on
+-- the project's default privileges. (create or replace, used for the other two functions, keeps them.)
+grant execute on function library_books() to authenticated;
 
 -- The export now says what it is: { format, exported_at, books: [...] }.
 create or replace function export_my_data() returns jsonb
@@ -222,8 +241,7 @@ language sql stable security invoker as $$
   from books b where b.deleted_at is null
 $$;
 
-notify pgrst, 'reload schema';   -- let the API see the new names at once
-commit;
+notify pgrst, 'reload schema';   -- let the API see the new names at once (sent when the transaction commits)
 ```
 
 **PR B: `supabase/migrations/2026120Y000000_notes_optional_page.sql`:**
@@ -244,6 +262,15 @@ where coalesce(trim(notes), '') <> '';
 alter table characters drop column notes;
 ```
 
+#### Transactions
+
+Each migration must apply completely or not at all. The repo's existing migrations have no `begin`/`commit`, and these follow the same style, because the two ways of applying them in README §2.2 each provide the transaction already:
+
+- **SQL editor (route A):** the pasted file goes to Postgres as one request, which should run as a single transaction as long as the file has no `begin` or `commit` of its own.
+- **`npx supabase db push` (route B):** the CLI should apply each migration file in a transaction of its own. A `commit` inside the file could end that transaction early and leave a later failure half-applied, which is the main reason the file has none.
+
+Neither is taken on trust. On the test copy, before building, add `select 1/0;` as the last line of a copy of `…_notes_rename.sql`, apply it by each route, and check that `highlights` still exists under its old name and `notes` doesn't. If either route leaves part of it applied, that route isn't used for this migration, and README §2.2 says so.
+
 #### Checks, as a script
 
 The checks are committed as SQL, so "verified" means a script passed rather than someone looked. There are two files in `supabase/tests/`:
@@ -252,7 +279,7 @@ The checks are committed as SQL, so "verified" means a script passed rather than
 - **`notes_migration_check.sql`**, run right after. It is made of `DO` blocks that raise an error, which stops the script, when:
   - the row counts in `notes`, `note_labels` and `note_characters` differ from the recorded ones;
   - any function body still mentions `highlight` (`pg_proc.prosrc`);
-  - any index or constraint name still starts with `highlight`;
+  - any index or constraint name on any table still contains `highlight`;
   - a book inserted inside the script, then rolled back, doesn't get four labels;
   - a note belonging to one user is visible to another, checked with two users' JWT claims set inside the script, then rolled back.
 
@@ -264,7 +291,7 @@ Both run on the test copy first, then on the real project, as part of the [Rollo
 
 Written alongside the forward ones and tried on the test copy before the real run. They are kept in the RFC or `docs/`, not in `supabase/migrations/`, so they never run by accident.
 
-- **PR A:** rename every table, column, index, constraint and policy back, then recreate `seed_labels()`, `library_books()` and `export_my_data()` exactly as in [`20261203000000_collections.sql`](../../supabase/migrations/20261203000000_collections.sql) and [`20260101000000_schema.sql`](../../supabase/migrations/20260101000000_schema.sql). Then redeploy the previous site.
+- **PR A:** rename every table, column and policy back, rename the indexes and constraints with the same `DO` block with the replacement reversed (`note` to `highlight`), then recreate `seed_labels()`, `library_books()` (with its `grant`) and `export_my_data()` exactly as in [`20261203000000_collections.sql`](../../supabase/migrations/20261203000000_collections.sql) and [`20260101000000_schema.sql`](../../supabase/migrations/20260101000000_schema.sql). Then redeploy the previous site.
 - **PR B:** `alter table notes alter column page set not null` works only while no note lacks a page. After that, roll back the app code and keep the column optional.
 - **Column drop:** not reversible from SQL. The text was moved into cards first, and the backup taken before PR A has the column as it was.
 
@@ -292,11 +319,11 @@ The last resort for any of them is the backup taken right before applying: `npx 
 **Lists.**
 
 - A sort control above the list offers **By page** and **Newest first**. Each book remembers its choice on this device. Defaults: by page on desktop, newest first on phone, which match today's behaviour.
-- **By page:** notes without a page come first, under a "Whole book" divider, newest first among themselves. Then come notes with a page, in page order.
-- **Newest first:** every note shows the date it was written ("4 Dec", or "4 Dec 2025" from another year), and a note without a page shows "Whole book" where its page would be. This order is how you watch a theory change.
+- **By page:** notes without a page come first, newest first among themselves, each reading "No page" where its page number would be. There is no divider: a note without a number stands out when every other row has one. Then come notes with a page, in page order.
+- **Newest first:** every note shows the date it was written ("4 Dec", or "4 Dec 2025" from another year), and a note without a page shows "No page" where its page would be. This order is how you watch a theory change.
 - The desktop label filter chips work in both orders.
 
-**Character drawer.** The notes about a character are listed by page, with notes about the whole book first, the same way as the main list.
+**Character drawer.** The notes about a character are listed by page, with notes without a page first, the same way as the main list.
 
 ### 4. Character note cards
 
@@ -344,8 +371,10 @@ To be changed in the Dog-Ear Design System artifact first, then copied into `src
 **PR B: additions.**
 
 - **A missing page.** `page` becomes optional in `NoteRow` and `NoteCard`, and a missing page gets a designed treatment rather than a text swap, because neither page slot has room for words:
-  - in `NoteRow`, the small caption above the 76 px number column reads "Whole book" instead of "Page", and the number slot stays empty;
-  - in `NoteCard`, "Whole book" takes the place of "p. N" in the small header type.
+  - in `NoteRow`, the small caption above the 76 px number column reads "No page" instead of "Page", and the number slot stays empty;
+  - in `NoteCard`, "No page" takes the place of "p. N" in the small header type.
+
+  The wording is "No page" rather than "Whole book", because a note without a page may be about a chapter, a theme or one character. The data only knows there is no page.
 - **Dates.** A new optional `date` prop is shown in the meta line, used by "Newest first".
 - **Field helper line.** `Field` gains an optional `hint`, a small muted line under the control, used for "Optional" under the page field.
 - **Page field clear button.** `TextInput` with `pageNumber` gains an optional clear (×) button, shown when it has a value, labelled "Clear page" for screen readers.
@@ -359,13 +388,20 @@ The api/ cards and the manifest in the zip are regenerated each time.
 
 - **Landing page:** the feature tile is titled **Notes**, and the intro line ends "…and keep notes by page number or by voice."
 - **Library:** the intro reads "…words, characters, ties and notes", the delete dialog says "{n} notes", and the book switcher's detail line uses the same wording.
-- **README:** the opening paragraph, §1's file list (`components/ Notes`, `offline.js` "notes captured with no signal") and the table names in §3.
+- **README:**
+  - the opening paragraph, §1's file list (`components/ Notes`, `offline.js` "notes captured with no signal") and the table names in §3;
+  - §2.2: the table names in "Check it worked" (`notes`, `note_labels`, `note_characters`), and an **"Already set up before notes?"** paragraph like the ones for earlier updates. It says to apply `…_notes_rename.sql` by either route, that it renames highlights to notes without changing any data, and to reload the app afterwards.
 - **RFC 0001 and RFC 0002** both name `highlights` in their sketches. Each gets a one-line note at the top pointing here. Their SQL is updated when they are picked up, not now. RFC 0002's "camera highlights" stays as it is until it's revised.
 
 **PR B:**
 
 - **Landing page:** the feature tile's text reads "Page, quote and thought, or a thought about the whole book; typed or dictated."
 - **Forms and drawer:** the wording in §3 and §4.
+- **README §2.2:** an "Already set up before notes without a page?" paragraph for `…_notes_optional_page.sql`.
+
+**The column drop:** README §2.2 gets a short paragraph for `…_drop_character_notes.sql`, saying any text left in the old column becomes a card.
+
+`setup.sql` is updated in each of the three pull requests, so a new install always gets the current schema (§2).
 
 ## Security and privacy
 
@@ -395,13 +431,13 @@ The api/ cards and the manifest in the zip are regenerated each time.
 | Rename migration, `setup.sql`, check scripts, reverse migration, a test copy with seeded data | PR A | Half a day |
 | Code and copy rename: `useBookData`, `offline.js` (including `queued()` converting old rows), `Characters.jsx` no longer using `characters.notes`, the drawer's Quick facts and Notes about headings, Library and switcher counts, export | PR A | Half a day |
 | Design system renames, artifact and zip regenerated | PR A | A quarter of a day |
-| README, RFC 0001 and 0002 notes, check on desktop and phone | PR A | A quarter of a day |
-| Optional-page migration and its check | PR B | A quarter of a day |
+| README (including §2.2), RFC 0001 and 0002 notes, check on desktop and phone | PR A | A quarter of a day |
+| Optional-page migration, `setup.sql`, its check and README §2.2 paragraph | PR B | A quarter of a day |
 | Form: optional page, clear button, "Saved on p. N" on both platforms, "Who is it about?" | PR B | Half a day |
-| Lists: sort control, dates, Whole book divider | PR B | Half a day |
+| Lists: sort control, dates, notes without a page first | PR B | Half a day |
 | Character drawer: "+ Add note about Thi Ja" and the pre-filled note form | PR B | Half a day |
 | Design system additions: missing page, `date`, `Field` hint, clear button, sort control | PR B | Half a day |
-| Drop `characters.notes` and its check | Later | A quarter of a day |
+| Drop `characters.notes`: migration, `setup.sql`, its check and README §2.2 paragraph | Later | A quarter of a day |
 | **Total** | | **About 3½–4 days** |
 
 ## Rollout
@@ -411,19 +447,20 @@ The api/ cards and the manifest in the zip are regenerated each time.
 1. **Build and test against the test copy** first:
    - run the check scripts around the migration;
    - queue a highlight offline with the old app, then open the new one: it shows with its text and is sent;
-   - try the reverse migration.
-2. **Pick a quiet moment.** Warn invited readers, if any are active, that the app will update and that they should reload.
+   - try the reverse migration;
+   - check that a deliberate failure leaves nothing applied, for both routes ([Transactions](#transactions)).
+2. **Pick a quiet moment.** Warn invited readers, if any are active, that the app will update for about 15 minutes and that they should reload after that.
 3. **Back up:** `npx supabase db dump --data-only -f backup.sql`, plus the app's Export.
 4. **Run `notes_migration_before.sql`**, apply the migration, then **run `notes_migration_check.sql`**. If it fails, apply the reverse migration, and restore the backup if that isn't enough. Don't deploy.
-5. **Merge to `main`** right away. The site deploys in a minute or two.
-6. **While the site is deploying**, the old site talks to the new database:
+5. **Merge to `main`** right away. The build and deploy take about two minutes. On top of that, GitHub Pages lets browsers cache `index.html` for about 10 minutes, so someone who opens the app normally, without reloading, may get the old site for that long. Plan for a window of **up to about 12 minutes**.
+6. **During that window**, anyone still on the old site talks to the new database:
    - the book list shows missing counts;
    - a save shows "Could not save the highlight. Try again in a moment." The note stays in the form, so nothing is lost silently;
    - rows already in the offline queue fail with a "table not found" error, which is neither a network nor a sign-in error, so they stay queued and the new site sends them;
    - character cards still save, because `characters.notes` is still there.
 
-   Reloading after the deploy fixes all of these.
-7. **After deploy:**
+   Reloading after the deploy fixes all of these. The app has no service worker, so a reload always asks for the new page.
+7. **After deploy,** with a hard reload (Cmd+Shift+R) so the checks don't run against a cached page:
    - check that the Library counts are right;
    - check that a note saves, and that a character card saves;
    - check that the export downloads with `format: 2`;
@@ -432,7 +469,7 @@ The api/ cards and the manifest in the zip are regenerated each time.
 **PR B (the features):**
 
 1. Apply the optional-page migration and its check, then merge. The old site keeps working in between, because it always sends a page.
-2. After deploy, check that a note saves with a page and without one, and that each says where it went.
+2. After deploy, hard reload, then check that a note saves with a page and without one, and that each says where it went.
 
 **About a week after PR A:** apply the column-drop migration and its check, with PR B or on its own.
 
@@ -443,7 +480,7 @@ The api/ cards and the manifest in the zip are regenerated each time.
 1. **Character cards and notes.** With the cards renamed Quick facts and an obvious place to write notes about a character (§4), is that enough? Or should a follow-up turn the cards into notes about one character? Proposal: keep both, and revisit after a few weeks of use if "where did I write that about Thi Ja?" turns into a real problem.
 2. **The default "Quote" label.** With quotes now a field of every note, is a label called Quote still useful for new books? Proposal: keep the four defaults, since readers can rename them and existing books are untouched, and revisit with open question 1.
 3. **Remembering the sort choice.** Per book on this device (proposed), or one choice for all books?
-4. **Pageless notes in the page order.** First, under "Whole book" (proposed), or last?
+4. **Pageless notes in the page order.** First (proposed), or last?
 
 ## Review comments
 
@@ -455,9 +492,9 @@ The order for working through both reviews: UX comments 1–15 and engineering c
 2. Does it block acceptance?
 3. Does it touch the same section as another comment, so they're cheaper to fix together?
 
-**Update, 2026-12-05:** the blocking comments (UX 1–4 and E1–E5) are Accepted and folded into the design. Still open from steps 1 and 2: [UX 5](#ux-5) and [E6](#e6)–[E10](#e10). Steps 3 and 4 are untouched.
+**Update, 2026-12-05:** steps 1 and 2 are done. UX 1–5 and E1–E10 are Accepted and folded into the design. Steps 3 and 4 are untouched.
 
-**Quickest way forward:** the author decides E3, UX 3, UX 4 and UX 5 (step 1), plus UX 6, UX 9 and UX 11 (step 3). Everything else can then be resolved in one rewrite, with each comment's status updated.
+**Quickest way forward:** the author decides UX 6, UX 9 and UX 11 (step 3). Everything else can then be resolved in one rewrite, with each comment's status updated.
 
 #### Step 1: decisions that shape everything else
 
@@ -543,7 +580,7 @@ Quick capture keeps the last page between saves. Write a note on p. 42, then a t
 On phone the quick-capture page field is 84px wide, with 22px bold digits. "Whole book" won't fit as a placeholder, and "Page (optional)" will wrap or get cut off as a label. A placeholder also disappears as soon as you type, so it can't serve as a label. On desktop, "Whole book" won't fit in `HighlightRow`'s 26px page-number slot (76px wide) either.
 *Suggestion:* keep the label as **Page**, with "Optional" as small helper text under the field (or "Page · optional" in the label's small type), and use "–" as the placeholder. Give `NoteRow` and `NoteCard` a proper design-system treatment for a missing page (for example, a small caption and an empty number slot), not a text swap.
 
-**Resolved in** [§3](#3-notes-without-a-page) and [§6](#6-design-system): the label is "Page" with "Optional" under it and a dash as placeholder, and `NoteRow` and `NoteCard` get a designed missing-page treatment. Its caption says "Whole book" until UX 5 is decided.
+**Resolved in** [§3](#3-notes-without-a-page) and [§6](#6-design-system): the label is "Page" with "Optional" under it and a dash as placeholder, and `NoteRow` and `NoteCard` get a designed missing-page treatment. Its caption says "No page" ([UX 5](#ux-5)).
 
 ![Left, as proposed: on phone the label "Page (optional)" overflows the 84 px page field and the placeholder "Whole book" is cut off; on desktop "Whole book" in the 26 px page numeral runs into the note text. Right, suggested: the label is "Page" with "Optional" underneath and a dash as placeholder; on desktop a missing page shows a small "No page" caption and an empty number slot.](assets/0003-ux-2.svg)
 
@@ -567,9 +604,11 @@ That question suits a passage. A note about a character isn't something the char
 
 #### Should fix
 
-<a id="ux-5"></a>**5. "Whole book" claims more than the data knows.** *Applies to §3, Lists; §6.* Status: Open.
+<a id="ux-5"></a>**5. "Whole book" claims more than the data knows.** *Applies to §3, Lists; §6.* Status: **Accepted** (2026-12-05).
 A note with no page might be about chapter 4, a theme or one character. The data only says there is no page.
 *Suggestion:* use **"No page"** on individual notes. Either drop the divider in page order (an empty page slot reads clearly when every other row has one) or call it something like "Not tied to a page".
+
+**Resolved in** [§3](#3-notes-without-a-page) and [§6](#6-design-system): a note without a page reads "No page" everywhere, and the divider is dropped. Those notes still come first in page order.
 
 ![Left, as proposed: notes without a page sit under a "Whole book" divider, including one about chapter 4. Right, suggested: the same notes show a small "No page" caption instead, with no divider.](assets/0003-ux-5.svg)
 
@@ -683,33 +722,43 @@ The repo has no tests, no CI checks and no lint. The "mock backend" in the effor
 
 #### Should fix
 
-<a id="e6"></a>**E6. Rename indexes and constraints with code, not a hand-written list.** *Applies to §2.* Status: Open.
+<a id="e6"></a>**E6. Rename indexes and constraints with code, not a hand-written list.** *Applies to §2.* Status: **Accepted** (2026-12-05).
 The sketch leaves "…and likewise each constraint" to be filled in by hand. A missed name is merely untidy, while a mistyped one fails the whole migration (safely, since it rolls back).
 *Suggestion:* use a `DO` block that loops over `pg_constraint` and `pg_indexes` for the three tables and swaps the `highlight` prefix for `note`. E5's script then confirms nothing is left over.
 
+**Resolved in** [§2](#2-the-migration): a `DO` block renames every constraint, then every remaining index, on the three tables, replacing `highlight` with `note`. The reverse migration runs the same block the other way, and the check script looks for leftovers on every table.
+
 ![Left, as proposed: a hand-written list of renames, where a typo fails the migration and a forgotten name is left saying highlight. Right, suggested: a DO block loops over pg_constraint (and pg_indexes) and renames every highlight name to note.](assets/0003-e6.svg)
 
-<a id="e7"></a>**E7. Recreated functions lose their permissions.** *Applies to §2.* Status: Open.
+<a id="e7"></a>**E7. Recreated functions lose their permissions.** *Applies to §2.* Status: **Accepted** (2026-12-05).
 Dropping and recreating `library_books()` relies on Supabase's default permissions to let `authenticated` call it again. That worked for collections, but it should be explicit.
 *Suggestion:* add `grant execute on function library_books() to authenticated;` after recreating it.
 
+**Resolved in** [§2](#2-the-migration): the migration grants execute on `library_books()` to `authenticated` right after recreating it, and so does the reverse migration. The other two functions use `create or replace`, which keeps their permissions.
+
 ![library_books() with execute granted to authenticated is dropped, which removes its permissions; the recreated function gets whatever the defaults give; an explicit grant execute to authenticated makes the need visible.](assets/0003-e7.svg)
 
-<a id="e8"></a>**E8. Transactions differ between the two ways of applying migrations.** *Applies to §2.* Status: Open.
+<a id="e8"></a>**E8. Transactions differ between the two ways of applying migrations.** *Applies to §2.* Status: **Accepted** (2026-12-05).
 The repo's existing migrations don't use `begin`/`commit`, but the sketch does. `npx supabase db push` may wrap each file in its own transaction, which an inner `commit` would end early. The SQL editor behaves differently.
 *Suggestion:* on the test copy, check that a failure halfway through leaves nothing applied, for both routes in README §2.2, and match the repo's existing style.
 
+**Resolved in** [§2, Transactions](#transactions) and [Rollout](#rollout): the migration has no `begin`/`commit`, like the existing ones, and a deliberate failure is tried by both routes on the test copy before building.
+
 ![With npx supabase db push, the CLI may wrap each file in a transaction, so the file's own commit could end it early and leave a later failure half-applied. The SQL editor behaves differently. Suggested: make a statement fail halfway on the test copy and check nothing was applied, for both routes.](assets/0003-e8.svg)
 
-<a id="e9"></a>**E9. The deploy window is longer than "a minute or two".** *Applies to Rollout.* Status: Open.
+<a id="e9"></a>**E9. The deploy window is longer than "a minute or two".** *Applies to Rollout.* Status: **Accepted** (2026-12-05).
 The Pages build and deploy takes about two minutes. On top of that, Pages lets browsers cache `index.html` for about 10 minutes, so someone opening the app normally, rather than reloading, may get the old site for that long. The app has no service worker, so a normal reload does fix it.
 *Suggestion:* the rollout should say "up to about 10 minutes", and the post-deploy checks should use a hard reload.
 
+**Resolved in** [Rollout](#rollout): plan for a window of up to about 12 minutes (the deploy plus the cached page), warn readers to reload after about 15, and run the post-deploy checks after a hard reload.
+
 ![A timeline. At 0:00 the migration is applied; until about 2:00 the old site talks to the new database and saves fail. From about 2:00 the new site is live and a reload gets it, but a normal open may serve the cached old page for up to about 10 more minutes. After about 12:00 everyone is on the new site.](assets/0003-e9.svg)
 
-<a id="e10"></a>**E10. README §2.2 and `setup.sql` are missing from the plan.** *Applies to §7; Effort.* Status: Open.
+<a id="e10"></a>**E10. README §2.2 and `setup.sql` are missing from the plan.** *Applies to §7; Effort.* Status: **Accepted** (2026-12-05).
 §7 lists README §1 and §3. But §2.2 has the "Check it worked" list of table names, and it needs an "Already set up before notes?" paragraph like the ones for earlier migrations. `setup.sql` is mentioned in §2 but not in the effort table.
 *Suggestion:* add both to §7 and to the effort table.
+
+**Resolved in** [§7](#7-copy-and-docs) and [Effort](#effort): README §2.2 gets its table names and an "Already set up before…" paragraph for each of the three migrations, and `setup.sql` is listed with each migration's row in the effort table.
 
 ![README §1 and §3 are in §7. README §2.2, with its table list and an "Already set up before notes?" paragraph, is missing. setup.sql is in §2 but not in the effort table. The mock backend lives outside the repo.](assets/0003-e10.svg)
 
