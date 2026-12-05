@@ -9,6 +9,30 @@
 | **Depends on** | Nothing. Should land before RFC 0001 or 0002 are built, since both name the highlight tables. |
 | **Reviews** | [UX review](#ux-review-2026-12-04-claude-as-ux-reviewer), 2026-12-04: accept with changes, 15 comments open<br>[Engineering review](#engineering-review-2026-12-04-claude-as-principal-full-stack-engineer), 2026-12-04: accept with changes, 15 comments open (E1–E5 blocking) |
 
+## Contents
+
+1. [Summary](#summary)
+2. [Motivation](#motivation)
+3. [Goals](#goals)
+4. [Non-goals](#non-goals)
+5. [How things work today](#how-things-work-today)
+6. [Proposed design](#proposed-design)
+   1. [What gets renamed](#1-what-gets-renamed)
+   2. [The migration](#2-the-migration)
+   3. [Notes without a page](#3-notes-without-a-page)
+   4. [Character note cards](#4-character-note-cards)
+   5. [Offline queue](#5-offline-queue)
+   6. [Design system](#6-design-system)
+   7. [Copy and docs](#7-copy-and-docs)
+7. [Security and privacy](#security-and-privacy)
+8. [Alternatives considered](#alternatives-considered)
+9. [Effort](#effort)
+10. [Rollout](#rollout)
+11. [Open questions](#open-questions)
+12. [Review comments](#review-comments)
+    - [UX review (2026-12-04, Claude as UX reviewer)](#ux-review-2026-12-04-claude-as-ux-reviewer)
+    - [Engineering review (2026-12-04, Claude as Principal Full Stack Engineer)](#engineering-review-2026-12-04-claude-as-principal-full-stack-engineer)
+
 ## Summary
 
 Rename Highlights to **Notes** throughout the app, the database and the design system. Make the **page number optional**, so a note can be about the whole book: a character, the story, a theory. Add a choice of **sort order**: by page, for finding a quote again, or by date written, for seeing how a theory changed.
