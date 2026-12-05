@@ -1,5 +1,7 @@
 # RFC 0002: Reading assistant, camera highlights and barcode books
 
+> **Note (2026-12-05):** highlights are now called notes ([RFC 0003](0003-notes-instead-of-highlights.md)): the `highlights` tables in the sketches below are `notes`, `note_labels` and `note_characters`. The SQL here, and "camera highlights", are updated when this RFC is revised.
+
 | | |
 |---|---|
 | **Status** | Draft |

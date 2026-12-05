@@ -1,6 +1,6 @@
 # Dog-Ear
 
-A reading helper for physical books. Per book you get a **Lexicon** (words with dictionary lookup), a **Character Graph** (an infinite canvas with your own kinds of ties) and **Highlights** (page, thought, optional quote, label, who is in it, with voice dictation). Books can be grouped into **collections**, and a book can be in several.
+A reading helper for physical books. Per book you get a **Lexicon** (words with dictionary lookup), a **Character Graph** (an infinite canvas with your own kinds of ties) and **Notes** (page, thought, optional quote, label, who is in it, with voice dictation). Books can be grouped into **collections**, and a book can be in several.
 
 It is an invite-only static site (React + Vite) on **GitHub Pages**, with **Supabase** as the whole backend: Postgres, Row Level Security, email magic-link sign-in, and one Edge Function for sending invites.
 
@@ -74,8 +74,8 @@ src/                             the React app (hash routing, so deep links work
   ui/                            app glue: platform switch, palettes, drawers/sheets, account menu
   app.css                        fits the design system's fixed artboards to a real viewport
   pages/  Landing, Library, Book (+ useBookData), Admin
-  components/  Highlights, Characters (+ graph geometry), Lexicon
-  offline.js                     IndexedDB queue for highlights captured with no signal
+  components/  Notes, Characters (+ graph geometry), Lexicon
+  offline.js                     IndexedDB queue for notes captured with no signal
 supabase/
   migrations/                    the schema, in order: tables, RLS, functions, design-system additions
   setup.sql                      the same files joined, for pasting into the SQL editor
@@ -130,7 +130,9 @@ npx supabase db push                                  # applies supabase/migrati
 
 **Already set up before collections?** Apply `supabase/migrations/20261203000000_collections.sql` the same way. It adds the `collections` and `book_collections` tables and lets Your books group books into collections. Until it is applied, the app simply hides collections.
 
-Check it worked: **Table Editor** should list `books`, `characters`, `ties`, `tie_types`, `words`, `highlights`, `highlight_labels`, `highlight_characters`, `collections`, `book_collections`, `dictionary`, `profiles`, `invite_requests`, each with an "RLS enabled" badge. If any table shows RLS disabled, stop and fix that before going further.
+**Already set up before notes?** Apply `supabase/migrations/20261205000000_notes_rename.sql` the same way, by either route. It renames highlights to notes (the `highlights`, `highlight_labels` and `highlight_characters` tables become `notes`, `note_labels` and `note_characters`) without changing any data. Apply it just before deploying the matching version of the app, then reload the app: until then, a tab still on the old version can't load or save notes. To check it, run `supabase/tests/notes_migration_before.sql` just before it and `supabase/tests/notes_migration_check.sql` right after; the check stops with an error if anything is wrong, and says "all checks passed" if not. If you need to undo it, `docs/reverse-migrations/20261205000000_notes_rename.reverse.sql` renames everything back.
+
+Check it worked: **Table Editor** should list `books`, `characters`, `ties`, `tie_types`, `words`, `notes`, `note_labels`, `note_characters`, `collections`, `book_collections`, `dictionary`, `profiles`, `invite_requests`, each with an "RLS enabled" badge. If any table shows RLS disabled, stop and fix that before going further.
 
 ### 2.3 Turn sign-ups off (this is what makes it invite-only)
 
@@ -273,7 +275,7 @@ Anyone on the internet can load the site and read the anon key from its JavaScri
 ### 3.4 Authorization rules (Row Level Security)
 
 - `books`: one policy, `user_id = auth.uid()` for all operations. `user_id` defaults to `auth.uid()`, so the client never supplies it and cannot forge it.
-- Every child table (`tie_types`, `characters`, `ties`, `words`, `highlights`, `highlight_labels`) carries `book_id` and uses `owns_book(book_id)`. `highlight_characters` checks ownership through its highlight.
+- Every child table (`tie_types`, `characters`, `ties`, `words`, `notes`, `note_labels`) carries `book_id` and uses `owns_book(book_id)`. `note_characters` checks ownership through its note.
 - A trigger rejects a tie whose two characters are not in the tie's own book (RLS alone cannot see that).
 - `collections`: one policy, `user_id = auth.uid()`, like `books`. `book_collections` links a book to a collection only when the reader owns both (`owns_book` and `owns_collection`), so nobody can file their book in someone else's collection or the reverse. Deleting a collection removes its links, never its books.
 - `dictionary`: read-only for members. Writes only through `cache_definition()`, a `security definer` function that skips existing words and rejects oversized entries.
@@ -378,7 +380,7 @@ Nothing else needs changing: the `invite-user` function allows any origin, and t
 **What readers notice, and how to soften it:**
 
 - **They sign in once more.** Sessions are stored per website, so the new address starts signed out. Tell readers before you switch.
-- **Unsent offline highlights stay behind.** The offline queue lives in the browser's storage for the old address. Ask readers to open the old site while online (the Saved pill turns green) before they move.
+- **Unsent offline notes stay behind.** The offline queue lives in the browser's storage for the old address. Ask readers to open the old site while online (the Saved pill turns green) before they move.
 - **Old links and bookmarks.** Leave the old site up for a while as a page that forwards to the new one and keeps the `#/book/…` part, for example an `index.html` containing:
 
   ```html
@@ -407,10 +409,10 @@ npm run build                    # production build into dist/
 ## 6. Running it day to day
 
 - **Invites.** Account menu → **Invite requests** (on a computer; on a phone, open `#/admin`) → **Approve** (sends the email) or **Decline** (sends nothing, with an Undo). A declined request can be moved back to pending. Requests stay **pending** until you act: the app does not notify you of new ones, so check the screen now and then. Approving an address that already has an account says so instead of sending a second invite.
-- **Deleting a book** is soft: it disappears and shows an Undo for a few seconds, and a daily `pg_cron` job removes books deleted more than a day ago. Deleting a character, tie, highlight, word or label waits about six seconds before the request is sent, so Undo cancels it cleanly. If you close the tab inside that window the delete is simply not sent.
-- **Offline capture.** Highlights saved with no signal are kept in the browser (IndexedDB) and sent when the connection returns; the chip beside the book title shows how many are waiting. Client-made ids make retries safe.
+- **Deleting a book** is soft: it disappears and shows an Undo for a few seconds, and a daily `pg_cron` job removes books deleted more than a day ago. Deleting a character, tie, note, word or label waits about six seconds before the request is sent, so Undo cancels it cleanly. If you close the tab inside that window the delete is simply not sent.
+- **Offline capture.** Notes saved with no signal are kept in the browser (IndexedDB) and sent when the connection returns; the chip beside the book title shows how many are waiting. Client-made ids make retries safe.
 - **Collections.** On Your books, **+ New collection** (later **+ Manage collections**) creates, renames, recolours and deletes collections; deleting one keeps its books and offers Undo. Choose a collection to see its books and **Add books** to it. A book's own form (pencil on its card) picks every collection it belongs to, which is also how a book moves between collections.
-- **Your data.** Account menu → **Export my data** downloads everything you own as JSON, including each book's collections.
+- **Your data.** Account menu → **Export my data** downloads everything you own as JSON, including each book's collections. The file is `{ "format": 2, "exported_at": …, "books": [...] }`, and each book has its `notes`, with the text of each note in `body`. A file without `format` is format 1, from before notes: a bare array of books, each with `highlights`, and the text of each in `note`.
 - **Voice dictation** uses the browser's Web Speech API (Chrome, Edge, Safari). It needs microphone permission and, in Chrome, an internet connection. Firefox has no support; the mic button explains that.
 - **Dictionary.** Definitions come from the free `dictionaryapi.dev` service and are cached in the shared `dictionary` table, so repeat lookups are instant and work offline. Suggestions as you type come from the free [Datamuse API](https://www.datamuse.com/api/) (words by prefix, most common first, with part of speech and pronunciation), merged with that cache; offline, only cached words are suggested. A word neither service knows can still be added.
 - **Backups.** Supabase's free plan has no point-in-time backups. Use Export my data now and then, or `npx supabase db dump` from the CLI.

@@ -51,7 +51,7 @@ create table words (
 );
 create unique index words_book_word on words (book_id, lower(word));
 
-create table highlight_labels (
+create table note_labels (
   id uuid primary key default gen_random_uuid(),
   book_id uuid not null references books on delete cascade,
   name text not null check (length(name) between 1 and 40),
@@ -60,21 +60,22 @@ create table highlight_labels (
   unique (book_id, name)
 );
 
-create table highlights (
+-- A note: what the reader thinks, with the page and a quote from the book if they like.
+create table notes (
   id uuid primary key default gen_random_uuid(),
   book_id uuid not null references books on delete cascade,
   page int not null check (page > 0),
   quote text,
-  note text,
-  check (coalesce(trim(quote), '') <> '' or coalesce(trim(note), '') <> ''),
-  label_id uuid references highlight_labels on delete set null,  -- null = Unlabelled
+  body text,
+  check (coalesce(trim(quote), '') <> '' or coalesce(trim(body), '') <> ''),
+  label_id uuid references note_labels on delete set null,  -- null = Unlabelled
   created_at timestamptz not null default now()
 );
 
-create table highlight_characters (
-  highlight_id uuid not null references highlights on delete cascade,
+create table note_characters (
+  note_id uuid not null references notes on delete cascade,
   character_id uuid not null references characters on delete cascade,
-  primary key (highlight_id, character_id)
+  primary key (note_id, character_id)
 );
 
 -- Shared dictionary cache (not per user)
@@ -106,16 +107,16 @@ create index on characters (book_id);
 create index on ties (book_id);
 create index on ties (from_character_id);
 create index on ties (to_character_id);
-create index on highlights (book_id, page);
-create index on highlight_labels (book_id);
-create index on highlight_characters (character_id);
+create index on notes (book_id, page);
+create index on note_labels (book_id);
+create index on note_characters (character_id);
 create index on books (user_id, last_opened_at desc);
 
 -- Every new book gets the four default labels
 create function seed_labels() returns trigger
   language plpgsql security definer set search_path = public as $$
 begin
-  insert into highlight_labels (book_id, name, color_index, sort)
+  insert into note_labels (book_id, name, color_index, sort)
   values (new.id, 'Clue', 0, 0), (new.id, 'Quote', 1, 1), (new.id, 'Question', 2, 2), (new.id, 'Theme', 3, 3);
   return new;
 end $$;
@@ -176,18 +177,18 @@ alter table words enable row level security;
 create policy own_words on words for all to authenticated
   using (owns_book(book_id)) with check (owns_book(book_id));
 
-alter table highlight_labels enable row level security;
-create policy own_labels on highlight_labels for all to authenticated
+alter table note_labels enable row level security;
+create policy own_note_labels on note_labels for all to authenticated
   using (owns_book(book_id)) with check (owns_book(book_id));
 
-alter table highlights enable row level security;
-create policy own_highlights on highlights for all to authenticated
+alter table notes enable row level security;
+create policy own_notes on notes for all to authenticated
   using (owns_book(book_id)) with check (owns_book(book_id));
 
-alter table highlight_characters enable row level security;
-create policy own_hl_chars on highlight_characters for all to authenticated
-  using (exists (select 1 from highlights h where h.id = highlight_id and owns_book(h.book_id)))
-  with check (exists (select 1 from highlights h where h.id = highlight_id and owns_book(h.book_id)));
+alter table note_characters enable row level security;
+create policy own_note_characters on note_characters for all to authenticated
+  using (exists (select 1 from notes n where n.id = note_id and owns_book(n.book_id)))
+  with check (exists (select 1 from notes n where n.id = note_id and owns_book(n.book_id)));
 
 alter table dictionary enable row level security;
 create policy read_dictionary on dictionary for select to authenticated using (true);
@@ -208,13 +209,13 @@ create policy admin_updates_requests on invite_requests
 
 create function library_books()
 returns table (id uuid, title text, author text, status text, color text, last_opened_at timestamptz,
-               last_highlight_at timestamptz, chars bigint, ties bigint, hl bigint, words bigint)
+               last_note_at timestamptz, chars bigint, ties bigint, notes bigint, words bigint)
 language sql stable security invoker as $$
   select b.id, b.title, b.author, b.status, b.color, b.last_opened_at,
-    (select max(created_at) from highlights where book_id = b.id),
+    (select max(created_at) from notes where book_id = b.id),
     (select count(*) from characters where book_id = b.id),
     (select count(*) from ties where book_id = b.id),
-    (select count(*) from highlights where book_id = b.id),
+    (select count(*) from notes where book_id = b.id),
     (select count(*) from words where book_id = b.id)
   from books b where b.deleted_at is null order by b.last_opened_at desc
 $$;
@@ -239,10 +240,10 @@ language sql stable security invoker as $$
     'characters', (select coalesce(jsonb_agg(c), '[]') from characters c where c.book_id = b.id),
     'ties',       (select coalesce(jsonb_agg(x), '[]') from ties x where x.book_id = b.id),
     'words',      (select coalesce(jsonb_agg(w), '[]') from words w where w.book_id = b.id),
-    'labels',     (select coalesce(jsonb_agg(l), '[]') from highlight_labels l where l.book_id = b.id),
-    'highlights', (select coalesce(jsonb_agg(to_jsonb(h) || jsonb_build_object('character_ids',
-                    (select coalesce(jsonb_agg(hc.character_id), '[]') from highlight_characters hc
-                     where hc.highlight_id = h.id))), '[]') from highlights h where h.book_id = b.id)
+    'labels',     (select coalesce(jsonb_agg(l), '[]') from note_labels l where l.book_id = b.id),
+    'notes',      (select coalesce(jsonb_agg(to_jsonb(n) || jsonb_build_object('character_ids',
+                    (select coalesce(jsonb_agg(nc.character_id), '[]') from note_characters nc
+                     where nc.note_id = n.id))), '[]') from notes n where n.book_id = b.id)
   )), '[]')
   from books b where b.deleted_at is null
 $$;
@@ -299,7 +300,8 @@ alter table ties add column if not exists both_ways boolean not null default fal
 alter table characters add column if not exists note_cards jsonb not null default '[]'::jsonb;
 alter table characters add constraint characters_note_cards_array check (jsonb_typeof(note_cards) = 'array');
 
--- Each existing note becomes that character's first card. The old column stays (empty) for older app versions.
+-- Each existing note becomes that character's first card. The old column stays (empty) for older app versions;
+-- the app no longer uses it, and it is removed once anything left in it has become a note.
 update characters
 set note_cards = jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'text', trim(notes), 'page', null)),
     notes = null
@@ -346,13 +348,14 @@ create policy own_book_collections on book_collections for all to authenticated
 drop function if exists library_books();
 create function library_books()
 returns table (id uuid, title text, author text, status text, color text, last_opened_at timestamptz,
-               last_highlight_at timestamptz, chars bigint, ties bigint, hl bigint, words bigint, collection_ids uuid[])
+               last_note_at timestamptz, chars bigint, ties bigint, notes bigint, words bigint, collection_ids uuid[])
+-- chars, ties, notes and words are counts: in the app, b.notes is a number, not a list of notes.
 language sql stable security invoker as $$
   select b.id, b.title, b.author, b.status, b.color, b.last_opened_at,
-    (select max(created_at) from highlights where book_id = b.id),
+    (select max(created_at) from notes where book_id = b.id),
     (select count(*) from characters where book_id = b.id),
     (select count(*) from ties where book_id = b.id),
-    (select count(*) from highlights where book_id = b.id),
+    (select count(*) from notes where book_id = b.id),
     (select count(*) from words where book_id = b.id),
     (select coalesce(array_agg(bc.collection_id order by bc.added_at), '{}') from book_collections bc where bc.book_id = b.id)
   from books b where b.deleted_at is null order by b.last_opened_at desc
@@ -390,21 +393,22 @@ begin
   on conflict do nothing;
 end $$;
 
--- The export names each book's collections; its shape is otherwise unchanged.
+-- The export names each book's collections, and says what it is: { format, exported_at, books: [...] }.
+-- Format 1, from before notes, was a bare array of books, each with highlights.
 create or replace function export_my_data() returns jsonb
 language sql stable security invoker as $$
-  select coalesce(jsonb_agg(to_jsonb(b) || jsonb_build_object(
+  select jsonb_build_object('format', 2, 'exported_at', now(), 'books', coalesce(jsonb_agg(to_jsonb(b) || jsonb_build_object(
     'collections', (select coalesce(jsonb_agg(c.name order by c.sort, c.name), '[]')
                     from book_collections bc join collections c on c.id = bc.collection_id where bc.book_id = b.id),
     'tie_types',  (select coalesce(jsonb_agg(t), '[]') from tie_types t where t.book_id = b.id),
     'characters', (select coalesce(jsonb_agg(c), '[]') from characters c where c.book_id = b.id),
     'ties',       (select coalesce(jsonb_agg(x), '[]') from ties x where x.book_id = b.id),
     'words',      (select coalesce(jsonb_agg(w), '[]') from words w where w.book_id = b.id),
-    'labels',     (select coalesce(jsonb_agg(l), '[]') from highlight_labels l where l.book_id = b.id),
-    'highlights', (select coalesce(jsonb_agg(to_jsonb(h) || jsonb_build_object('character_ids',
-                    (select coalesce(jsonb_agg(hc.character_id), '[]') from highlight_characters hc
-                     where hc.highlight_id = h.id))), '[]') from highlights h where h.book_id = b.id)
-  )), '[]')
+    'labels',     (select coalesce(jsonb_agg(l), '[]') from note_labels l where l.book_id = b.id),
+    'notes',      (select coalesce(jsonb_agg(to_jsonb(n) || jsonb_build_object('character_ids',
+                    (select coalesce(jsonb_agg(nc.character_id), '[]') from note_characters nc
+                     where nc.note_id = n.id))), '[]') from notes n where n.book_id = b.id)
+  )), '[]'))
   from books b where b.deleted_at is null
 $$;
 

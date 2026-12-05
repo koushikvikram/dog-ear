@@ -25,7 +25,7 @@ export const firstName = c => (c.name || '').trim().replace(/^(Dr\.?|Mr\.?|Mrs\.
 
 const days = iso => Math.floor((Date.now() - new Date(iso)) / 864e5)
 const span = d => d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago`
-export const ago = iso => (iso ? 'Last highlight ' + span(days(iso)) : 'No highlights yet')
+export const ago = iso => (iso ? 'Last note ' + span(days(iso)) : 'No notes yet')
 export const opened = iso => (iso ? 'Opened ' + span(days(iso)) : 'Not opened yet')
 export const when = iso => span(days(iso))
 

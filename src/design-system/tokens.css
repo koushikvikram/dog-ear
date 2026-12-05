@@ -32,7 +32,7 @@
   --danger: #ff8f86; /* Errors (role=alert text), invalid input border, destructive buttons, the Declined badge, delete-icon hover, the recording mic. */
   --danger-hover: #ffa8a1; /* Danger button hover. */
   --on-danger: #2a0d0a; /* Text on a danger fill (Delete book button). */
-  --on-danger-rec: #2a0e0b; /* Text on the recording mic pill (desktop highlight drawer). Kept from the source; one hex step off on-danger. */
+  --on-danger-rec: #2a0e0b; /* Text on the recording mic pill (desktop note drawer). Kept from the source; one hex step off on-danger. */
   --danger-soft: #2a1d1f; /* Ground behind the delete icon button on hover. */
   --danger-line: #5a2f2b; /* Border of the outline danger button on desktop (Remove, Remove tie, Remove character). */
   --danger-line-mobile: #5a3330; /* Border of the outline danger button on phone. Kept from the source; differs slightly from danger-line. */
@@ -43,23 +43,23 @@
   --status-reading: var(--accent); /* Status dot for Reading books. */
   --status-finished: var(--palette-blue); /* Status dot for Finished books. */
   --status-paused: var(--warning); /* Status dot for Paused books. */
-  --palette-blue: #8fb0ff; /* Categorical colour 1 of 8. Tie-type colour order: blue, green, coral, violet, yellow, pink, cyan, sand. Book-cover order: blue, yellow, green, pink, violet, cyan, coral, sand. Book initials on it use on-inverse. Also the Lexicon feature icon and character mentions under a highlight. */
+  --palette-blue: #8fb0ff; /* Categorical colour 1 of 8. Tie-type colour order: blue, green, coral, violet, yellow, pink, cyan, sand. Book-cover order: blue, yellow, green, pink, violet, cyan, coral, sand. Book initials on it use on-inverse. Also the Lexicon feature icon and character mentions under a note. */
   --palette-green: #5fd49a; /* Categorical colour 2 of 8. Tie-type colour order: blue, green, coral, violet, yellow, pink, cyan, sand. Book-cover order: blue, yellow, green, pink, violet, cyan, coral, sand. Book initials on it use on-inverse. Also the Character graph feature icon. */
   --palette-coral: #ff8f86; /* Categorical colour 3 of 8. Tie-type colour order: blue, green, coral, violet, yellow, pink, cyan, sand. Book-cover order: blue, yellow, green, pink, violet, cyan, coral, sand. Book initials on it use on-inverse. */
   --palette-violet: #b79cf0; /* Categorical colour 4 of 8. Tie-type colour order: blue, green, coral, violet, yellow, pink, cyan, sand. Book-cover order: blue, yellow, green, pink, violet, cyan, coral, sand. Book initials on it use on-inverse. */
-  --palette-yellow: #ffd166; /* Categorical colour 5 of 8. Tie-type colour order: blue, green, coral, violet, yellow, pink, cyan, sand. Book-cover order: blue, yellow, green, pink, violet, cyan, coral, sand. Book initials on it use on-inverse. Also the Highlights feature icon. */
+  --palette-yellow: #ffd166; /* Categorical colour 5 of 8. Tie-type colour order: blue, green, coral, violet, yellow, pink, cyan, sand. Book-cover order: blue, yellow, green, pink, violet, cyan, coral, sand. Book initials on it use on-inverse. Also the Notes feature icon. */
   --palette-pink: #ff9ecb; /* Categorical colour 6 of 8. Tie-type colour order: blue, green, coral, violet, yellow, pink, cyan, sand. Book-cover order: blue, yellow, green, pink, violet, cyan, coral, sand. Book initials on it use on-inverse. */
   --palette-cyan: #5fd0e6; /* Categorical colour 7 of 8. Tie-type colour order: blue, green, coral, violet, yellow, pink, cyan, sand. Book-cover order: blue, yellow, green, pink, violet, cyan, coral, sand. Book initials on it use on-inverse. */
   --palette-sand: #c9b79c; /* Categorical colour 8 of 8. Tie-type colour order: blue, green, coral, violet, yellow, pink, cyan, sand. Book-cover order: blue, yellow, green, pink, violet, cyan, coral, sand. Book initials on it use on-inverse. */
   --tie-untyped: var(--text-muted); /* Colour of an untyped tie (dash 3 4). */
-  --label-yellow: #ffe27a; /* Highlight-label swatch: Clue (default). Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
-  --label-blue: #9cc2ff; /* Highlight-label swatch: Quote (default). Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
-  --label-pink: #ffb3c1; /* Highlight-label swatch: Question (default). Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
-  --label-green: #a5e3b8; /* Highlight-label swatch: Theme (default). Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
-  --label-violet: #d9b8ff; /* Highlight-label swatch: 5th label. Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
-  --label-orange: #ffc999; /* Highlight-label swatch: 6th label. Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
-  --label-teal: #9be7e0; /* Highlight-label swatch: 7th label. Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
-  --label-gray: #d6d6dc; /* Highlight-label swatch: 8th label. Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
+  --label-yellow: #ffe27a; /* Note-label swatch: Clue (default). Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
+  --label-blue: #9cc2ff; /* Note-label swatch: Quote (default). Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
+  --label-pink: #ffb3c1; /* Note-label swatch: Question (default). Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
+  --label-green: #a5e3b8; /* Note-label swatch: Theme (default). Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
+  --label-violet: #d9b8ff; /* Note-label swatch: 5th label. Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
+  --label-orange: #ffc999; /* Note-label swatch: 6th label. Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
+  --label-teal: #9be7e0; /* Note-label swatch: 7th label. Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
+  --label-gray: #d6d6dc; /* Note-label swatch: 8th label. Shown as a dot next to the label name; tapping the swatch cycles yellow, blue, pink, green, violet, orange, teal, gray. */
   --avatar-green: #1d6b47; /* Initial disc on a desktop character node, assigned in order green, blue, red, violet, brown, teal by the character's position. Initial in on-avatar. */
   --avatar-blue: #2b56b8; /* Initial disc on a desktop character node, assigned in order green, blue, red, violet, brown, teal by the character's position. Initial in on-avatar. */
   --avatar-red: #a8322a; /* Initial disc on a desktop character node, assigned in order green, blue, red, violet, brown, teal by the character's position. Initial in on-avatar. */
@@ -148,21 +148,21 @@
   --text-desktop-lede: 400 17px/1.6 var(--font-sans); /* Welcome intro paragraph, text-muted, max-width 520px. */
   --text-desktop-title: 700 32px/1.4 var(--font-sans); /* Page title (h1) on Your books, Book and Invite requests. */
   --text-desktop-drawer-title: 700 28px/1.4 var(--font-sans); /* Character name (h2) at the top of the character drawer. */
-  --text-desktop-page-numeral: 700 26px/1.4 var(--font-sans); /* Page number in the desktop highlight list. */
+  --text-desktop-page-numeral: 700 26px/1.4 var(--font-sans); /* Page number in the desktop note list. */
   --text-desktop-capture-page: 700 24px/1.4 var(--font-sans); /* Page field in desktop quick capture. */
   --text-desktop-word: 700 19px/1.4 var(--font-sans); /* Headword in the desktop lexicon list. */
-  --text-desktop-tab: 600 15px/1.4 var(--font-sans); /* Section tabs (Lexicon, Characters, Highlights). */
-  --text-desktop-quote: italic 400 17px/1.6 var(--font-serif); /* Quote in the desktop highlight list, serif italic, text-quote. */
+  --text-desktop-tab: 600 15px/1.4 var(--font-sans); /* Section tabs (Lexicon, Characters, Notes). */
+  --text-desktop-quote: italic 400 17px/1.6 var(--font-serif); /* Quote in the desktop note list, serif italic, text-quote. */
   --text-desktop-node-name: 700 14px/1.25 var(--font-sans); /* Character node first name; the job under it is 12px text-muted. */
   --text-desktop-edge-label: 600 11px/1.4 var(--font-sans); /* Tie label pill on the desktop canvas. */
   --text-mobile-display: 800 32px/1.12 var(--font-sans); /* Welcome headline (h1) on phone. */
   --text-mobile-lede: 400 16px/1.6 var(--font-sans); /* Welcome intro paragraph on phone. */
   --text-mobile-title: 700 28px/1.4 var(--font-sans); /* Page title on phone (Your books). */
-  --text-mobile-header-title: 800 17px/1.4 var(--font-sans); /* Book title in the phone app header; sheet titles (Label, Edit highlight, Tie types). */
+  --text-mobile-header-title: 800 17px/1.4 var(--font-sans); /* Book title in the phone app header; sheet titles (Label, Edit note, Tie types). */
   --text-mobile-sheet-name: 800 19px/1.4 var(--font-sans); /* Character name in the phone character sheet. */
   --text-mobile-capture-page: 700 22px/1.4 var(--font-sans); /* Page field in phone quick capture. */
   --text-mobile-input: 400 16px/1.5 var(--font-sans); /* Inputs and textareas on the phone Book screen (16px stops iOS zoom). */
-  --text-mobile-quote: italic 400 16px/1.55 var(--font-serif); /* Quote in a phone highlight card, serif italic, text-quote. */
+  --text-mobile-quote: italic 400 16px/1.55 var(--font-serif); /* Quote in a phone note card, serif italic, text-quote. */
   --text-mobile-tab: 600 12px/1.4 var(--font-sans); /* Bottom tab bar labels. */
   --text-mobile-node: 700 13px/1.4 var(--font-sans); /* Phone character node pill. */
   --text-wordmark: 800 18px/1.4 var(--font-sans); /* The Dog-Ear wordmark beside the folded-page mark. */
@@ -170,7 +170,7 @@
   --text-card-title: 700 19px/1.25 var(--font-sans); /* Book card title. */
   --text-panel-title: 700 18px/1.4 var(--font-sans); /* Auth card result titles (Check your email); tie popover heading uses -0.01em. */
   --text-row-title: 700 16px/1.4 var(--font-sans); /* Request row email, phone word headword, dictionary suggestion. */
-  --text-body: 400 15px/1.55 var(--font-sans); /* Definitions and highlight thoughts; empty-state copy uses 15px at 1.6. */
+  --text-body: 400 15px/1.55 var(--font-sans); /* Definitions and the text of notes; empty-state copy uses 15px at 1.6. */
   --text-button: 600 15px/1.4 var(--font-sans); /* Primary, secondary and danger buttons; inputs are 15px regular. */
   --text-body-sm: 400 14px/1.6 var(--font-sans); /* Card descriptions, dialog body, page subtitles, menu items. */
   --text-button-sm: 600 14px/1.4 var(--font-sans); /* Subtle buttons, segmented tabs, toasts, text buttons. */
