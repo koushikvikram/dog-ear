@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { supabase } from '../supabase.js'
+import { pageLeaving, supabase } from '../supabase.js'
 import { uid, useToast } from '../util.jsx'
 import { dequeue, enqueue, insertNote, isNetworkError, queued } from '../offline.js'
 import { LABEL_COLORS, TIE_COLORS } from '../ui/palette.js'
@@ -213,8 +213,11 @@ export function useBookData(bookId) {
         async () => {
           // send what the tie is now, in case it was edited during the Undo window
           const cur = latest.current.ties.find(t => t.id === keep.id) || { both_ways: true, label }
-          return (await run(supabase.from('ties').update({ both_ways: cur.both_ways, label: cur.label }).eq('id', keep.id)))
-            || run(supabase.from('ties').delete().eq('id', drop.id))
+          const turn = () => run(supabase.from('ties').update({ both_ways: cur.both_ways, label: cur.label }).eq('id', keep.id))
+          const del = () => run(supabase.from('ties').delete().eq('id', drop.id))
+          // Leaving the page: send both now, since nothing sent after the first reply would get out.
+          if (pageLeaving()) return (await Promise.all([turn(), del()])).find(Boolean) || ''
+          return (await turn()) || del()
         })
     },
 
