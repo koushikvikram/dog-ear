@@ -1,19 +1,35 @@
 -- Run right after 20261207000000_facts_to_notes.sql (RFC 0003, PR C), as the database owner (the SQL editor does).
--- Needs facts_to_notes_before.sql to have run just before the migration.
+-- Best run with facts_to_notes_before.sql just before the migration. If that was missed, the check rebuilds the
+-- list of facts from the migration's own record (migration_history.facts_to_notes, which keeps every card and
+-- leftover text as it was) and checks everything except that the record itself is complete. Block 2 still
+-- shows that no card or leftover text was left behind.
 -- Each block raises an error, which stops the script, when something is wrong. Nothing it writes is kept.
 -- When every check passes, the last lines drop migration_check, and the script prints
 -- "facts to notes: all checks passed".
+
+-- 0. The facts to check against: the before-script's record, or else the migration's own.
+do $$
+begin
+  if to_regclass('migration_history.facts_to_notes') is null then
+    raise exception 'migration_history.facts_to_notes is missing: has 20261207000000_facts_to_notes.sql run?';
+  end if;
+  if to_regclass('migration_check.facts_before') is null then
+    create schema if not exists migration_check;
+    revoke all on schema migration_check from public;
+    create table migration_check.facts_before as
+    select h.character_id, c.book_id, h.ord,
+           case when h.card is null then trim(h.old_text) else trim(h.card->>'text') end as body,
+           case when (h.card->>'page') ~ '^[1-9][0-9]{0,8}$' then (h.card->>'page')::int end as page
+    from migration_history.facts_to_notes h join characters c on c.id = h.character_id;
+    create table migration_check.rebuilt_from_history ();
+    raise notice 'facts_to_notes_before.sql wasn''t run, so the facts come from the migration''s own record.';
+  end if;
+end $$;
 
 -- 1. Every fact became a Fact note about its character, with the same text and page, and nothing else was added.
 do $$
 declare missing bigint; before_n bigint; converted bigint;
 begin
-  if to_regclass('migration_check.facts_before') is null then
-    raise exception 'Run facts_to_notes_before.sql before the migration: there are no facts to compare with.';
-  end if;
-  if to_regclass('migration_history.facts_to_notes') is null then
-    raise exception 'migration_history.facts_to_notes is missing: has 20261207000000_facts_to_notes.sql run?';
-  end if;
   select count(*) into missing from migration_check.facts_before f
   where not exists (
     select 1 from notes n
@@ -22,6 +38,7 @@ begin
     where nc.character_id = f.character_id and l.name = 'Fact' and n.body = f.body and n.page is not distinct from f.page);
   if missing > 0 then raise exception '% facts have no matching Fact note about their character.', missing; end if;
 
+  if to_regclass('migration_check.rebuilt_from_history') is not null then return; end if;   -- the counts would match by construction
   select count(*) into before_n from migration_check.facts_before;
   select count(*) into converted from migration_history.facts_to_notes;
   if converted <> before_n then
@@ -101,5 +118,12 @@ begin
   if seen_other <> 0 then raise exception 'Another reader can see % of the book''s notes.', seen_other; end if;
 end $$;
 
+-- The SQL editor shows only the last result, so the summary goes on the same line.
+create temporary table facts_summary as
+select count(*) as facts, count(distinct character_id) as characters, count(distinct book_id) as books,
+       to_regclass('migration_check.rebuilt_from_history') is not null as from_record
+from migration_check.facts_before;
 drop schema migration_check cascade;
-select 'facts to notes: all checks passed' as result;
+select 'facts to notes: all checks passed (' || facts || ' facts on ' || characters || ' characters in ' || books || ' books'
+       || case when from_record then ', checked against the migration''s own record)' else ')' end as result
+from facts_summary;   -- a temporary table: it goes when the session ends
