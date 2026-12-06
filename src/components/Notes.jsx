@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Badge, Button, Chip, EmptyState, ErrorText, Eyebrow, Field, HintBar, MicButton, MicPill, NoteCard, NoteRow, Panel,
-  SwatchRow, TextArea, TextButton, TextInput,
+  SortControl, SwatchRow, TextArea, TextButton, TextInput,
 } from '../design-system/index.js'
-import { firstName, joinText, useDictation, useToast } from '../util.jsx'
+import { editedDate, firstName, joinText, noteDate, useDictation, useToast } from '../util.jsx'
 import { FormOverlay } from '../ui/overlays.jsx'
 import { LABEL_COLORS, UNLABELLED, labelColor } from '../ui/palette.js'
 
@@ -11,13 +11,54 @@ const digits = v => v.replace(/\D/g, '')
 const chipRow = { display: 'flex', flexWrap: 'wrap', gap: 6 }
 const cap = { fontSize: 12, color: 'var(--text-muted)', marginBottom: 6 }
 const toggle = (list, id) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id])
+const hasPage = n => n.page !== null && n.page !== undefined && n.page !== ''
 
-// Highlights were renamed Notes (RFC 0003). Readers with a note from before then are told once on each
-// device, until they dismiss it. RENAMED_AT is the day the rename shipped, so new readers never see the tip.
+// Tips, each shown until dismissed on this device. Highlights were renamed Notes (RFC 0003): readers with a
+// note from before then are told once. RENAMED_AT is the day the rename shipped, so new readers never see it.
+// Then everyone is told, once, that the page is optional.
 const RENAMED_AT = new Date('2026-12-06T00:00:00Z')
-const NAME_TIP = 'dogear.tipNotesName'
-const readNameTip = () => { try { return !localStorage.getItem(NAME_TIP) } catch { return true } }
-const hideNameTip = () => { try { localStorage.setItem(NAME_TIP, '1') } catch { /* private mode */ } }
+const tip = key => ({
+  read: () => { try { return !localStorage.getItem(key) } catch { return true } },
+  hide: () => { try { localStorage.setItem(key, '1') } catch { /* private mode */ } },
+})
+const NAME_TIP = tip('dogear.tipNotesName'), PAGE_TIP = tip('dogear.tipOptionalPage')
+
+// How a book's notes are ordered, remembered per book on this device. The drawer's notes about a character
+// use the same choice. Defaults match how each platform listed notes before: by page on desktop, newest first on phone.
+const sortKey = bookId => 'dogear.noteSort.' + bookId
+export function useNoteSort(bookId, platform) {
+  const fallback = platform === 'mobile' ? { by: 'date', dir: 'desc' } : { by: 'page', dir: 'desc' }
+  const [sort, setSort] = useState(() => {
+    try { const v = JSON.parse(localStorage.getItem(sortKey(bookId))); if (v && (v.by === 'page' || v.by === 'date')) return { ...fallback, ...v } } catch { /* none yet */ }
+    return fallback
+  })
+  const update = patch => setSort(x => {
+    const v = { ...x, ...patch }
+    try { localStorage.setItem(sortKey(bookId), JSON.stringify(v)) } catch { /* private mode */ }
+    return v
+  })
+  return [sort, update]
+}
+// By page: notes without a page first, newest first among themselves, then by page. By date: when written.
+export function sortNotes(list, { by, dir }) {
+  const t = n => n.created_at || ''
+  if (by === 'date') return list.slice().sort((a, b) => (t(a) < t(b) ? -1 : t(a) > t(b) ? 1 : 0) * (dir === 'asc' ? 1 : -1))
+  return list.slice().sort((a, b) => {
+    const pa = hasPage(a), pb = hasPage(b)
+    if (!pa || !pb) return pa === pb ? (t(a) < t(b) ? 1 : -1) : pa ? 1 : -1
+    return a.page - b.page || (t(a) > t(b) ? 1 : -1)
+  })
+}
+export const NoteSort = ({ sort, setSort, platform, style }) => (
+  <SortControl platform={platform} by={sort.by} dir={sort.dir} onBy={by => setSort({ by })} onDir={dir => setSort({ dir })} style={style} />
+)
+
+// Every save says where the note went, so a remembered page that was wrong is caught at once.
+const savedMessage = (page, queued) => {
+  const where = page ? 'Saved on p. ' + page : 'Saved, no page'
+  return queued ? where + (page ? '' : ',') + ' on this device. Will sync when online.' : where
+}
+const BAD_PAGE = 'A page number starts at 1.'
 
 export default function Notes({ d, platform, header, onQueued, focusId, onFocused }) {
   const m = platform === 'mobile'
@@ -28,7 +69,8 @@ export default function Notes({ d, platform, header, onQueued, focusId, onFocuse
   const [msg, setMsg] = useState(''), [filter, setFilter] = useState('all')
   const [form, setForm] = useState(null)       // { n } edit | { draft } new (desktop drawer)
   const [labelsOpen, setLabelsOpen] = useState(false)
-  const [nameTip, setNameTip] = useState(readNameTip)
+  const [nameTip, setNameTip] = useState(NAME_TIP.read), [pageTip, setPageTip] = useState(PAGE_TIP.read)
+  const [sort, setSort] = useNoteSort(d.book.id, platform)
   const dict = useDictation(t => { setBody(b => joinText(b, t)); setMsg('') }, setMsg)
 
   useEffect(() => { if (labelId && !d.labels.some(l => l.id === labelId)) setLabelId('') }, [d.labels, labelId])
@@ -43,13 +85,22 @@ export default function Notes({ d, platform, header, onQueued, focusId, onFocuse
 
   async function save() {
     const p = page.trim()
-    if (!p || Number(p) < 1) return setMsg('Add the page number first.')
+    if (p && Number(p) < 1) return setMsg(BAD_PAGE)
     if (!body.trim() && !quote.trim()) return setMsg('Add a thought or a quote.')
     setMsg('')
+    const was = { body, quote, mentions, showQ, showM }
     const r = await d.addNote({ page: p, body: body.trim(), quote: quote.trim(), labelId, mentions })
     if (!r.ok) return setMsg(r.message)
     onQueued && onQueued()
-    if (m || r.queued) toast(r.queued ? 'Saved on this device. Will sync when online.' : 'Note saved')
+    // Undo takes the note back and puts its words in the form again, to save on the right page.
+    toast(savedMessage(p, r.queued), {
+      undo: async () => {
+        const e = await d.unsaveNote(r.id)
+        if (e) return setMsg(e)
+        setBody(was.body); setQuote(was.quote); setMentions(was.mentions); setShowQ(was.showQ); setShowM(was.showM)
+        onQueued && onQueued()
+      },
+    })
     // keep the page: the next thought is usually on the same or the next page
     setBody(''); setQuote(''); setMentions([]); setShowQ(false); setShowM(false)
   }
@@ -60,27 +111,33 @@ export default function Notes({ d, platform, header, onQueued, focusId, onFocuse
   const names = n => (n.mentions || []).map(id => d.characters.find(c => c.id === id)).filter(Boolean).map(firstName).join(', ')
   const labelText = n => n.pending ? <>{labelOf(n).name} <Badge tone="pending" style={{ marginLeft: 6 }}>Waiting to sync</Badge></> : labelOf(n).name
 
-  const thoughtLabel = <span style={{ color: dict.listening ? 'var(--accent)' : undefined }}>{dict.listening ? 'Listening…' : 'Your thought'}</span>
-  const mentionToggle = showM ? 'Hide characters' : mentions.length ? 'Characters (' + mentions.length + ')' : '+ Who is in it?'
+  const thoughtLabel = <span style={{ color: dict.listening ? 'var(--accent)' : undefined }}>{dict.listening ? 'Listening…' : m ? 'Your thought' : 'Your note'}</span>
+  const mentionToggle = showM ? 'Hide characters' : mentions.length ? 'Characters (' + mentions.length + ')' : '+ Who is it about?'
   const size = m ? 'touch' : 'md'
-  const renameTip = nameTip && d.notes.some(n => new Date(n.created_at) < RENAMED_AT) && (
-    <HintBar platform={platform} style={m ? null : { marginTop: 24 }} onDismiss={() => { hideNameTip(); setNameTip(false) }}>
+  const tipStyle = m ? null : { marginTop: 24 }
+  const showNameTip = nameTip && d.notes.some(n => new Date(n.created_at) < RENAMED_AT)
+  const tipBar = showNameTip ? (
+    <HintBar platform={platform} style={tipStyle} onDismiss={() => { NAME_TIP.hide(); setNameTip(false) }}>
       Highlights are now Notes: the same entries, with a new name.
     </HintBar>
-  )
+  ) : pageTip ? (
+    <HintBar platform={platform} style={tipStyle} onDismiss={() => { PAGE_TIP.hide(); setPageTip(false) }}>
+      Notes no longer need a page. Leave it empty to write about the whole book, a character or a theory.
+    </HintBar>
+  ) : null
 
   const capture = (
     <Panel platform={platform} style={{ marginTop: m ? 0 : 24, display: 'flex', flexDirection: 'column', gap: 12 }} aria-label="Quick capture">
       <Eyebrow>{m ? 'Quick capture' : 'Quick capture from your book'}</Eyebrow>
       <div style={{ display: 'flex', gap: m ? 10 : 12, alignItems: 'stretch' }}>
-        <Field platform={platform} label="Page" style={{ flex: 'none', width: m ? 84 : 92 }}>
-          <TextInput pageNumber ground={m ? 'page' : 'card'} size={m ? 'lg' : 'md'} inputMode="numeric" placeholder={m ? '42' : '142'} value={page}
-            onChange={e => { setPage(digits(e.target.value)); setMsg('') }}
+        <Field platform={platform} label="Page" hint="Optional" style={{ flex: 'none', width: m ? 84 : 92 }}>
+          <TextInput pageNumber fill ground={m ? 'page' : 'card'} size={m ? 'lg' : 'md'} inputMode="numeric" placeholder="–" value={page}
+            onChange={e => { setPage(digits(e.target.value)); setMsg('') }} onClear={() => { setPage(''); setMsg('') }} clearLabel="Clear page"
             style={{ flex: 1, width: '100%', fontSize: m ? 22 : 24, fontWeight: 700, padding: '0 8px' }} />
         </Field>
         <Field platform={platform} label={thoughtLabel} style={{ flex: 1, minWidth: 0 }}>
           <span style={{ position: 'relative', display: 'flex', flex: 1 }}>
-            <TextArea size={m ? 'lg' : 'md'} placeholder="What stuck with you?" value={body} onKeyDown={onKey}
+            <TextArea size={m ? 'lg' : 'md'} placeholder="What are you thinking?" value={body} onKeyDown={onKey}
               onChange={e => { setBody(e.target.value); setMsg('') }}
               style={{ minHeight: 96, flex: 1, paddingRight: 58, resize: 'none', borderColor: dict.listening ? 'var(--accent)' : undefined }} />
             <MicButton on={dict.listening} label={dict.listening ? 'Stop dictation' : 'Dictate'} onClick={dict.toggle}
@@ -100,8 +157,8 @@ export default function Notes({ d, platform, header, onQueued, focusId, onFocuse
       )}
       {showM && (
         <div>
-          {m ? <div style={cap}>Who is in it?</div> : <Eyebrow style={{ marginBottom: 8 }}>Who is in it?</Eyebrow>}
-          <div role="group" aria-label="Characters in this note" style={chipRow}>
+          {m ? <div style={cap}>Who is it about?</div> : <Eyebrow style={{ marginBottom: 8 }}>Who is it about?</Eyebrow>}
+          <div role="group" aria-label="Characters this note is about" style={chipRow}>
             {d.characters.map(c => <Chip key={c.id} size={size} selected={mentions.includes(c.id)} onClick={() => setMentions(x => toggle(x, c.id))}>{firstName(c)}</Chip>)}
           </div>
         </div>
@@ -115,39 +172,39 @@ export default function Notes({ d, platform, header, onQueued, focusId, onFocuse
       </div>
       {msg && <ErrorText>{msg}</ErrorText>}
       <Button block onClick={save}>Save note</Button>
-      {!m && <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Page numbers are kept as you go. Press Enter to save, or Shift+Enter for a new line.</div>}
+      {!m && <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Leave the page empty for a note about the whole book. Press Enter to save, or Shift+Enter for a new line.</div>}
     </Panel>
   )
 
   const overlays = (
     <>
       {form && <NoteForm d={d} platform={platform} n={form.n} draft={form.draft} onClose={() => setForm(null)}
-        onSaved={msgText => { msgText && toast(msgText); onQueued && onQueued() }} />}
+        onSaved={(msgText, opts) => { toast(msgText, opts); onQueued && onQueued() }} />}
       {labelsOpen && <LabelsOverlay d={d} platform={platform} onClose={() => setLabelsOpen(false)} />}
     </>
   )
+  const empty = 'No notes yet. Write a thought, with a page or a quote if you like. When your view changes, add a new note rather than editing the old one.'
 
   if (m) return (
     <div style={{ padding: '14px 12px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {renameTip}
+      {tipBar}
       {capture}
-      {d.notes.length === 0 && <EmptyState style={{ margin: '8px 4px' }}>No notes yet. Write down the page number, add a few words, and save. You can dictate it too.</EmptyState>}
-      {d.notes.map(n => (
+      {d.notes.length === 0 && <EmptyState style={{ margin: '8px 4px' }}>{empty}</EmptyState>}
+      {d.notes.length > 1 && <NoteSort sort={sort} setSort={setSort} platform="mobile" style={{ margin: '4px 0 -2px' }} />}
+      {sortNotes(d.notes, sort).map(n => (
         <NoteCard key={n.id} page={n.page} label={labelText(n)} labelColor={labelOf(n).color} quote={n.quote || null} body={n.body || null}
-          names={names(n) || null} onOpen={() => setForm({ n })} onRemove={() => d.removeNote(n)} />
+          names={names(n) || null} date={noteDate(n.created_at)} edited={editedDate(n)} onOpen={() => setForm({ n })} onRemove={() => d.removeNote(n)} />
       ))}
       {overlays}
     </div>
   )
 
-  // Desktop: sorted by page, filtered by label.
+  // Desktop: filtered by label, in the book's sort order.
   const count = id => d.notes.filter(n => (id === 'none' ? !label(n.label_id) : n.label_id === id)).length
   const filters = [{ id: 'all', name: 'All ' + d.notes.length }]
     .concat(d.labels.map(l => ({ id: l.id, name: l.name + ' ' + count(l.id) })))
     .concat(count('none') ? [{ id: 'none', name: 'Unlabelled ' + count('none') }] : [])
-  const shown = d.notes
-    .filter(n => filter === 'all' || (filter === 'none' ? !label(n.label_id) : n.label_id === filter))
-    .slice().sort((a, b) => a.page - b.page || (a.created_at > b.created_at ? 1 : -1))
+  const shown = sortNotes(d.notes.filter(n => filter === 'all' || (filter === 'none' ? !label(n.label_id) : n.label_id === filter)), sort)
   return (
     <>
       {header(
@@ -156,66 +213,78 @@ export default function Notes({ d, platform, header, onQueued, focusId, onFocuse
           <Button icon="plus" onClick={() => setForm({ draft: { page, body, quote, labelId, mentions } })}>Capture with details</Button>
         </div>
       )}
-      {renameTip}
+      {tipBar}
       {capture}
-      <div style={{ ...chipRow, gap: 8, alignItems: 'center', margin: '24px 0 4px' }} role="group" aria-label="Filter by label">
-        <Eyebrow as="span" style={{ marginRight: 4 }}>Your notes</Eyebrow>
-        {filters.map(f => <Chip key={f.id} selected={filter === f.id} onClick={() => setFilter(f.id)}>{f.name}</Chip>)}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', margin: '24px 0 4px' }}>
+        <div style={{ ...chipRow, gap: 8, alignItems: 'center' }} role="group" aria-label="Filter by label">
+          <Eyebrow as="span" style={{ marginRight: 4 }}>Your notes</Eyebrow>
+          {filters.map(f => <Chip key={f.id} selected={filter === f.id} onClick={() => setFilter(f.id)}>{f.name}</Chip>)}
+        </div>
+        {d.notes.length > 1 && <NoteSort sort={sort} setSort={setSort} platform="desktop" />}
       </div>
-      {shown.length === 0 && <EmptyState style={{ margin: '24px 0' }}>{d.notes.length ? 'No notes with that label yet.' : 'Nothing here yet. Use quick capture above while you read.'}</EmptyState>}
+      {shown.length === 0 && <EmptyState style={{ margin: '24px 0' }}>{d.notes.length ? 'No notes with that label yet.' : empty}</EmptyState>}
       {shown.map(n => (
         <NoteRow key={n.id} page={n.page} label={labelText(n)} labelColor={labelOf(n).color} quote={n.quote || null}
-          body={n.body || null} mentions={names(n) || null} onOpen={() => setForm({ n })} />
+          body={n.body || null} mentions={names(n) || null} date={noteDate(n.created_at)} edited={editedDate(n)} onOpen={() => setForm({ n })} />
       ))}
       {overlays}
     </>
   )
 }
 
-/* New (desktop "Capture with details") or edit note. Desktop: right drawer; phone: tall sheet. */
-function NoteForm({ d, platform, n, draft, onClose, onSaved }) {
+/* New or edit note. Desktop: right drawer; phone: tall sheet. Opened from the Notes tab (edit, or desktop
+   "Capture with details") and from a character's drawer ("+ Add note about…", with that character chosen).
+   onSaved(message, toastOptions) shows the confirmation. */
+export function NoteForm({ d, platform, n, draft, onClose, onSaved }) {
   const m = platform === 'mobile'
   const blank = { page: '', body: '', quote: '', labelId: d.labels[0]?.id || '', mentions: [] }
-  const init = n ? { page: String(n.page), body: n.body || '', quote: n.quote || '', labelId: n.label_id || '', mentions: n.mentions || [] } : { ...blank, ...draft }
+  const init = n ? { page: hasPage(n) ? String(n.page) : '', body: n.body || '', quote: n.quote || '', labelId: n.label_id || '', mentions: n.mentions || [] } : { ...blank, ...draft }
   const [f, setF] = useState(init), [err, setErr] = useState('')
   const put = p => { setF(x => ({ ...x, ...p })); setErr('') }
   const qDict = useDictation(t => setF(x => ({ ...x, quote: joinText(x.quote, t) })), setErr)
   const nDict = useDictation(t => setF(x => ({ ...x, body: joinText(x.body, t) })), setErr)
 
   async function save(another) {
-    if (!f.page || Number(f.page) < 1) return setErr('Add the page number first.')
+    if (f.page && Number(f.page) < 1) return setErr(BAD_PAGE)
     if (!f.body.trim() && !f.quote.trim()) return setErr('Add a thought or a quote.')
     if (n) {
-      const e = await d.updateNote(n.id, { page: Number(f.page), body: f.body.trim() || null, quote: f.quote.trim() || null, label_id: f.labelId || null }, f.mentions)
+      const e = await d.updateNote(n.id, { page: f.page ? Number(f.page) : null, body: f.body.trim() || null, quote: f.quote.trim() || null, label_id: f.labelId || null }, f.mentions)
       if (e) return setErr(e)
       onSaved('Note updated'); onClose()
     } else {
       const r = await d.addNote({ page: f.page, body: f.body.trim(), quote: f.quote.trim(), labelId: f.labelId, mentions: f.mentions })
       if (!r.ok) return setErr(r.message)
-      onSaved(r.queued ? 'Saved on this device. Will sync when online.' : 'Note saved')
+      onSaved(savedMessage(f.page, r.queued), { undo: () => d.unsaveNote(r.id) })
       if (another) setF({ ...blank, page: f.page, labelId: f.labelId }); else onClose()
     }
   }
   const remove = () => { d.removeNote(n); onClose() }
   const labels = d.labels.map(l => <Chip key={l.id} size={m ? 'touch' : 'md'} selected={f.labelId === l.id} dot={labelColor(l.color_index)} onClick={() => put({ labelId: f.labelId === l.id ? '' : l.id })}>{l.name}</Chip>)
   const people = d.characters.map(c => <Chip key={c.id} size={m ? 'touch' : 'md'} selected={f.mentions.includes(c.id)} onClick={() => put({ mentions: toggle(f.mentions, c.id) })}>{firstName(c)}</Chip>)
+  const pageInput = extra => (
+    <TextInput inputMode="numeric" placeholder="–" value={f.page} onChange={e => put({ page: digits(e.target.value) })}
+      onClear={() => put({ page: '' })} clearLabel="Clear page" {...extra} />
+  )
+  // A theory that changes over several notes shows up in date order; one note rewritten keeps only its last version.
+  const editHint = n && <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-muted)' }}>Changed your mind? Add a new note instead, so you can see how your view changed.</div>
 
   if (m) return (
-    <FormOverlay kind="sheet" tall title="Edit note" onClose={onClose} focus={false}>
+    <FormOverlay kind="sheet" tall title={n ? 'Edit note' : 'New note'} onClose={onClose} focus={false}>
       <div style={{ display: 'flex', gap: 10 }}>
-        <Field platform="mobile" label="Page" style={{ width: 92, flex: 'none' }}>
-          <TextInput ground="page" size="lg" inputMode="numeric" value={f.page} onChange={e => put({ page: digits(e.target.value) })} />
+        <Field platform="mobile" label="Page" hint="Optional" style={{ width: 92, flex: 'none' }}>
+          {pageInput({ ground: 'page', size: 'lg', style: { width: 92 } })}
         </Field>
         <div style={{ flex: 1, minWidth: 0 }}><div style={cap}>Label</div><div style={chipRow}>{labels}</div></div>
       </div>
-      <Field platform="mobile" label="Your thought"><TextArea size="lg" style={{ minHeight: 72 }} value={f.body} onChange={e => put({ body: e.target.value })} /></Field>
+      <Field platform="mobile" label="Your thought"><TextArea size="lg" style={{ minHeight: 72 }} placeholder="What are you thinking?" value={f.body} onChange={e => put({ body: e.target.value })} /></Field>
       <Field platform="mobile" label="Quote from the page"><TextArea size="lg" className="app-quote" style={{ minHeight: 72 }} value={f.quote} onChange={e => put({ quote: e.target.value })} /></Field>
-      {d.characters.length > 0 && <div><div style={cap}>Who is in it?</div><div style={chipRow}>{people}</div></div>}
+      {d.characters.length > 0 && <div><div style={cap}>Who is it about?</div><div role="group" aria-label="Characters this note is about" style={chipRow}>{people}</div></div>}
       {err && <ErrorText>{err}</ErrorText>}
+      {editHint}
       <div style={{ display: 'flex', gap: 8 }}>
         <Button style={{ flex: 1 }} onClick={() => save(false)}>Save</Button>
         <Button variant="subtle" platform="mobile" onClick={onClose}>Cancel</Button>
-        <Button variant="subtle" platform="mobile" tone="danger" onClick={remove}>Remove</Button>
+        {n && <Button variant="subtle" platform="mobile" tone="danger" onClick={remove}>Remove</Button>}
       </div>
     </FormOverlay>
   )
@@ -226,8 +295,8 @@ function NoteForm({ d, platform, n, draft, onClose, onSaved }) {
   )
   return (
     <FormOverlay title={n ? 'Edit note' : 'New note'} onClose={onClose}>
-      <Field label="Page">
-        <TextInput pageNumber style={{ width: 110 }} inputMode="numeric" placeholder="142" value={f.page} onChange={e => put({ page: digits(e.target.value) })} />
+      <Field label="Page" hint="Optional">
+        {pageInput({ pageNumber: true, style: { width: 110 } })}
       </Field>
       <div className="de-field">
         {micRow('Quote from the book (optional)', qDict)}
@@ -235,13 +304,14 @@ function NoteForm({ d, platform, n, draft, onClose, onSaved }) {
           className="app-quote" style={{ padding: '10px 14px', lineHeight: 1.5, resize: 'vertical', fontSize: 16 }} />
       </div>
       <div className="de-field">
-        {micRow('Your thought (optional)', nDict)}
-        <TextInput as="textarea" rows={3} aria-label="Your thought" value={f.body} placeholder="Why does this matter?" onChange={e => put({ body: e.target.value })}
+        {micRow('Your note (optional)', nDict)}
+        <TextInput as="textarea" rows={3} aria-label="Your note" value={f.body} placeholder="What are you thinking?" onChange={e => put({ body: e.target.value })}
           style={{ padding: '10px 14px', lineHeight: 1.5, resize: 'vertical' }} />
       </div>
       {err && <ErrorText>{err}</ErrorText>}
       <div><Eyebrow style={{ marginBottom: 8 }}>Label</Eyebrow><div role="group" aria-label="Label" style={{ ...chipRow, gap: 8 }}>{labels}</div></div>
-      {d.characters.length > 0 && <div><Eyebrow style={{ marginBottom: 8 }}>Who is in it? (optional)</Eyebrow><div role="group" aria-label="Characters mentioned" style={{ ...chipRow, gap: 8 }}>{people}</div></div>}
+      {d.characters.length > 0 && <div><Eyebrow style={{ marginBottom: 8 }}>Who is it about? (optional)</Eyebrow><div role="group" aria-label="Characters this note is about" style={{ ...chipRow, gap: 8 }}>{people}</div></div>}
+      {editHint}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Button onClick={() => save(false)}>Save</Button>
         {!n && <Button variant="subtle" onClick={() => save(true)}>Save and add another</Button>}

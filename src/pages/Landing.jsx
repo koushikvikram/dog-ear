@@ -19,7 +19,7 @@ export default function Landing() {
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-12)', marginTop: m ? 'var(--space-8)' : 'var(--space-32)' }}>
       <FeatureTile icon="lexicon" color="var(--palette-blue)" title="Lexicon">Words you looked up, with a dictionary search.</FeatureTile>
       <FeatureTile icon="graph" color="var(--palette-green)" title="Character graph">Draw ties between characters on an endless canvas.</FeatureTile>
-      <FeatureTile icon="note" color="var(--palette-yellow)" title="Notes">Page, quote and thought, typed or dictated.</FeatureTile>
+      <FeatureTile icon="note" color="var(--palette-yellow)" title="Notes">Your thoughts, with a page and a quote when you want them. Typed or dictated.</FeatureTile>
     </div>
   )
   const card = (

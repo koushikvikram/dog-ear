@@ -2,9 +2,16 @@
 # Puts the LOCAL Supabase stack back to just before the notes rename (RFC 0003, PR A), with sample data:
 # the six earlier migrations, two confirmed readers (reader-a@example.test, reader-b@example.test)
 # and notes_test_seed.sql. Run it from anywhere in the repo, with the local stack started (supabase start).
+# With --after-rename, it then applies the rename too and records it, so the copy is where PR B starts.
 # It refuses to run if the CLI's API URL isn't on this machine, so it can't touch the real project.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+after_rename=false
+case "${1:-}" in
+  --after-rename) after_rename=true ;;
+  '') ;;
+  *) echo "Usage: $0 [--after-rename]" >&2; exit 2 ;;
+esac
 
 eval "$(supabase status -o env 2>/dev/null | grep -E '^(API_URL|SERVICE_ROLE_KEY)=')"
 case "${API_URL:-}" in
@@ -21,5 +28,12 @@ for email in reader-a@example.test reader-b@example.test; do
 done
 
 # psql inside the local database container: supabase db query takes one statement at a time.
-docker exec -i supabase_db_dog-ear psql -q -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/notes_test_seed.sql
-echo "Local test copy ready: before the notes rename, with sample data. Sign-in emails go to http://127.0.0.1:54324"
+localsql() { docker exec -i supabase_db_dog-ear psql -q -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+localsql < supabase/tests/notes_test_seed.sql
+if $after_rename; then
+  localsql --single-transaction < supabase/migrations/20261205000000_notes_rename.sql
+  supabase migration repair --status applied 20261205000000 > /dev/null
+  echo "Local test copy ready: just after the notes rename, with sample data. Sign-in emails go to http://127.0.0.1:54324"
+else
+  echo "Local test copy ready: before the notes rename, with sample data. Sign-in emails go to http://127.0.0.1:54324"
+fi

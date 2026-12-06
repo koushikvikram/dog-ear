@@ -29,6 +29,17 @@ export const ago = iso => (iso ? 'Last note ' + span(days(iso)) : 'No notes yet'
 export const opened = iso => (iso ? 'Opened ' + span(days(iso)) : 'Not opened yet')
 export const when = iso => span(days(iso))
 
+// A note's date in its list: "4 Dec", or "4 Dec 2025" from another year.
+export const noteDate = iso => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const o = { day: 'numeric', month: 'short' }
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric'
+  return d.toLocaleDateString('en-GB', o)
+}
+// When a note's words or page changed after it was written, else null.
+export const editedDate = n => (n.updated_at && new Date(n.updated_at) - new Date(n.created_at) > 0 ? noteDate(n.updated_at) : null)
+
 /* ---------- toasts: confirmations and Undo only (errors are inline, in red) ----------
    One toast at a time, as the design draws it. A newer toast replaces the current one; if the current
    one was holding a deferred commit (a delete waiting for its Undo window), that commit runs right away.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase.js'
 import { uid, useToast } from '../util.jsx'
-import { enqueue, insertNote, isNetworkError, queued } from '../offline.js'
+import { dequeue, enqueue, insertNote, isNetworkError, queued } from '../offline.js'
 import { LABEL_COLORS, TIE_COLORS } from '../ui/palette.js'
 
 // First colour index not used yet, else the next one round the palette.
@@ -71,19 +71,38 @@ export function useBookData(bookId) {
     },
 
     /* notes */
+    // page is optional: '' or null saves a note without a page. The database sets updated_at.
     async addNote({ page, body, quote, labelId, mentions }) {
-      const row = { id: uid(), book_id: bookId, page: Number(page), body: body || null, quote: quote || null, label_id: labelId || null, created_at: new Date().toISOString() }
-      set(x => ({ notes: [{ ...row, mentions }, ...x.notes] }))
-      try { await insertNote(row, mentions); return { ok: true } }
+      const row = { id: uid(), book_id: bookId, page: page ? Number(page) : null, body: body || null, quote: quote || null, label_id: labelId || null, created_at: new Date().toISOString() }
+      set(x => ({ notes: [{ ...row, updated_at: row.created_at, mentions }, ...x.notes] }))
+      try { await insertNote(row, mentions); return { ok: true, id: row.id } }
       catch (e) {
-        if (isNetworkError(e)) { await enqueue({ id: row.id, row, charIds: mentions }); set(x => ({ notes: x.notes.map(n => n.id === row.id ? { ...n, pending: true } : n) })); return { ok: true, queued: true } }
+        if (isNetworkError(e)) { await enqueue({ id: row.id, row, charIds: mentions }); set(x => ({ notes: x.notes.map(n => n.id === row.id ? { ...n, pending: true } : n) })); return { ok: true, queued: true, id: row.id } }
         set(x => ({ notes: x.notes.filter(n => n.id !== row.id) }))
         return { ok: false, message: 'Could not save the note. Try again in a moment.' }
       }
     },
+    // Undo straight after a save: the note goes at once, from the queue too if it was saved offline.
+    async unsaveNote(id) {
+      const n = latest.current.notes.find(x => x.id === id)
+      if (!n) return ''
+      set(x => ({ notes: x.notes.filter(y => y.id !== id) }))
+      if (n.pending) {
+        await dequeue(id).catch(() => {})
+        // in case a flush sent it meanwhile; offline, there is nothing on the server to remove
+        supabase.from('notes').delete().eq('id', id).then(() => {}, () => {})
+        return ''
+      }
+      const err = await run(supabase.from('notes').delete().eq('id', id))
+      if (err) set(x => ({ notes: [n, ...x.notes] }))
+      return err
+    },
     async updateNote(id, patch, mentions) {
       const prev = s.notes.find(n => n.id === id)
-      set(x => ({ notes: x.notes.map(n => n.id === id ? { ...n, ...patch, mentions } : n) }))
+      // the database moves updated_at only when the words or the page change; show the same here
+      const changed = ['body', 'quote', 'page'].some(k => k in patch && (patch[k] ?? null) !== (prev[k] ?? null))
+      const local = changed ? { ...patch, updated_at: new Date().toISOString() } : patch
+      set(x => ({ notes: x.notes.map(n => n.id === id ? { ...n, ...local, mentions } : n) }))
       let err = await run(supabase.from('notes').update(patch).eq('id', id))
       if (!err) {
         err = await run(supabase.from('note_characters').delete().eq('note_id', id))
