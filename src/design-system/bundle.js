@@ -176,7 +176,7 @@
   }
   function TextInput({ as = "input", ground = "card", size = "md", invalid, pageNumber, onClear, clearLabel = "Clear", fill, className, children, ...rest }) {
     const clearable = onClear && as === "input", showClear = clearable && !!rest.value;
-    const input = /* @__PURE__ */ React2.createElement(as, { ...rest, style: showClear ? { ...rest.style, paddingRight: "32px" } : rest.style, className: cx("de-input", ground === "page" && "de-input--page", size === "lg" && "de-input--lg", invalid && "de-input--invalid", pageNumber && "de-input--page-num", className) }, children);
+    const input = /* @__PURE__ */ React2.createElement(as, { ...rest, className: cx("de-input", showClear && "de-input--clearing", ground === "page" && "de-input--page", size === "lg" && "de-input--lg", invalid && "de-input--invalid", pageNumber && "de-input--page-num", className) }, children);
     if (!clearable) return input;
     const clear = (e) => {
       const field = e.currentTarget.parentNode.querySelector("input");
