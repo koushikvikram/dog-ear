@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { supabase } from '../supabase.js'
 import {
-  Button, EmptyState, ErrorText, Eyebrow, Icon, MicButton, Note, Panel, SearchField, Suggestion, WordCard, WordEntry,
+  Button, EmptyState, ErrorText, Eyebrow, Icon, HelperText, MicButton, Panel, SearchField, Suggestion, WordCard, WordEntry,
 } from '../design-system/index.js'
 import { useDictation, useToast } from '../util.jsx'
 import { FormOverlay } from '../ui/overlays.jsx'
@@ -201,9 +201,9 @@ function AddWordDrawer({ d, onClose }) {
             <Suggestion key={r.word} word={r.word} pos={meta(r)} definition={r.def} badge={have.has(r.word) ? 'Saved' : ''} hot={i === hot}
               role="option" aria-selected={i === hot} onClick={() => add(r.word)} onMouseEnter={() => setHot(i)} />
           ))}
-          {!q.trim() && <Note>Start typing to see words and their meanings.</Note>}
-          {q.trim() && s.busy && s.items.length === 0 && <Note>Looking up{'…'}</Note>}
-          {q.trim() && !s.busy && s.items.length === 0 && <Note>No matching words. Try a different spelling.</Note>}
+          {!q.trim() && <HelperText>Start typing to see words and their meanings.</HelperText>}
+          {q.trim() && s.busy && s.items.length === 0 && <HelperText>Looking up{'…'}</HelperText>}
+          {q.trim() && !s.busy && s.items.length === 0 && <HelperText>No matching words. Try a different spelling.</HelperText>}
         </div>
       </div>
     </FormOverlay>

@@ -1,5 +1,7 @@
 # RFC 0001: Read-only share links for books
 
+> **Note (2026-12-05):** highlights are now called notes ([RFC 0003](0003-notes-instead-of-highlights.md)): the `highlights` tables in the sketches below are `notes`, `note_labels` and `note_characters`. The SQL here is updated when this RFC is picked up.
+
 | | |
 |---|---|
 | **Status** | Parked |

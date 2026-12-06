@@ -2,7 +2,7 @@ import type * as React from 'react';
 
 export type Platform = 'desktop' | 'mobile';
 
-export type IconName = 'logo' | 'lexicon' | 'graph' | 'highlight' | 'highlight-tab' | 'pencil' | 'trash' | 'trash-simple' | 'search' | 'plus' | 'close' | 'back' | 'chevron-down' | 'chevron-down-wide' | 'mic' | 'mic-sm' | 'mail' | 'check' | 'arrow-right' | 'eye';
+export type IconName = 'logo' | 'lexicon' | 'graph' | 'note' | 'note-tab' | 'pencil' | 'trash' | 'trash-simple' | 'search' | 'plus' | 'close' | 'back' | 'chevron-down' | 'chevron-down-wide' | 'mic' | 'mic-sm' | 'mail' | 'check' | 'arrow-right' | 'eye';
 
 /** The page frame: bg ground, Manrope, text colour, and the positioning context for scrims, drawers, sheets and dialogs. */
 export interface AppShellProps extends React.HTMLAttributes<HTMLElement> {
@@ -87,7 +87,7 @@ export interface MicButtonProps extends React.HTMLAttributes<HTMLElement> {
 }
 export declare function MicButton(props: MicButtonProps): React.ReactElement;
 
-/** Bordered "Dictate" pill beside a field label in the desktop highlight drawer. */
+/** Bordered "Dictate" pill beside a field label in the desktop note drawer. */
 export interface MicPillProps extends React.HTMLAttributes<HTMLElement> {
   recording?: boolean;
   children?: React.ReactNode;
@@ -109,7 +109,7 @@ export interface SegmentedControlProps extends React.HTMLAttributes<HTMLElement>
 }
 export declare function SegmentedControl(props: SegmentedControlProps): React.ReactElement;
 
-/** Underlined section tabs with count pills (Lexicon, Characters, Highlights). */
+/** Underlined section tabs with count pills (Lexicon, Characters, Notes). */
 export interface TabsProps extends React.HTMLAttributes<HTMLElement> {
   items: { label;
   count?: number | string;
@@ -126,7 +126,7 @@ export interface TabProps extends React.HTMLAttributes<HTMLElement> {
 }
 export declare function Tab(props: TabProps): React.ReactElement;
 
-/** The 64px phone tab bar: Highlights, Characters, Lexicon with 22px icons. */
+/** The 64px phone tab bar: Notes, Characters, Lexicon with 22px icons. */
 export interface BottomTabBarProps extends React.HTMLAttributes<HTMLElement> {
   items: { label;
   icon: IconName;
@@ -253,7 +253,7 @@ export interface EyebrowProps extends React.HTMLAttributes<HTMLElement> {
 }
 export declare function Eyebrow(props: EyebrowProps): React.ReactElement;
 
-/** The heading row of a section in a drawer or sheet (Notes, Ties, Highlights): an eyebrow title with an optional count, and an optional accent text action on the right ("+ Add note", "+ Add tie"). */
+/** The heading row of a section in a drawer or sheet (Quick facts, Notes about Elara, Ties): an eyebrow title with an optional count, and an optional accent text action on the right ("+ Add fact", "+ Add tie"). */
 export interface SectionHeaderProps extends React.HTMLAttributes<HTMLElement> {
   title: React.ReactNode;
   /** Shown as "Title (3)"; 0 or undefined shows the title alone. */
@@ -308,7 +308,7 @@ export interface BookCoverProps extends React.HTMLAttributes<HTMLElement> {
 }
 export declare function BookCover(props: BookCoverProps): React.ReactElement;
 
-/** A book on the shelf: cover, title, author, status and last-opened, the collections it is in, last highlight and counts, plus edit and delete buttons. */
+/** A book on the shelf: cover, title, author, status and last-opened, the collections it is in, last note and counts, plus edit and delete buttons. */
 export interface BookCardProps extends React.HTMLAttributes<HTMLElement> {
   title: any;
   author?: any;
@@ -316,10 +316,10 @@ export interface BookCardProps extends React.HTMLAttributes<HTMLElement> {
   status: any;
   statusColor: any;
   opened: any;
-  lastHighlight: any;
+  lastNote: any;
   counts: { chars;
   ties: any;
-  hl: any;
+  notes: any;
   words }: any;
   /** The collections the book is in, as a dot and a name each. Up to three show; past that, two and "+N more". */
   collections?: { name: string; color: string }[];
@@ -375,35 +375,35 @@ export interface SuggestionProps extends React.HTMLAttributes<HTMLElement> {
 export declare function Suggestion(props: SuggestionProps): React.ReactElement;
 
 /** Muted 14px helper line inside a drawer list ("Start typing to see words and their meanings."). */
-export interface NoteProps extends React.HTMLAttributes<HTMLElement> {
+export interface HelperTextProps extends React.HTMLAttributes<HTMLElement> {
   children: React.ReactNode;
 }
-export declare function Note(props: NoteProps): React.ReactElement;
+export declare function HelperText(props: HelperTextProps): React.ReactElement;
 
-/** Desktop highlight: 26px page numeral, label dot and name, serif quote, thought, mentions in palette-blue. */
-export interface HighlightRowProps extends React.HTMLAttributes<HTMLElement> {
+/** Desktop note: 26px page numeral, label dot and name, serif quote, thought, mentions in palette-blue. */
+export interface NoteRowProps extends React.HTMLAttributes<HTMLElement> {
   page: number | string;
   label: any;
   labelColor: any;
   quote?: any;
-  note?: any;
+  body?: any;
   mentions?: any;
   onOpen: (e?: any) => void;
 }
-export declare function HighlightRow(props: HighlightRowProps): React.ReactElement;
+export declare function NoteRow(props: NoteRowProps): React.ReactElement;
 
-/** Phone highlight: "p. N", label, trash button, then quote, thought and names. */
-export interface HighlightCardProps extends React.HTMLAttributes<HTMLElement> {
+/** Phone note: "p. N", label, trash button, then quote, thought and names. */
+export interface NoteCardProps extends React.HTMLAttributes<HTMLElement> {
   page: number | string;
   label: any;
   labelColor: any;
   quote?: any;
-  note?: any;
+  body?: any;
   names?: any;
   onOpen: (e?: any) => void;
   onRemove: (e?: any) => void;
 }
-export declare function HighlightCard(props: HighlightCardProps): React.ReactElement;
+export declare function NoteCard(props: NoteCardProps): React.ReactElement;
 
 /** A tappable row in a pick list (Add books to a collection, the book switcher): title, optional detail, and a check when selected or an action word when not. */
 export interface SelectRowProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -414,7 +414,7 @@ export interface SelectRowProps extends React.ButtonHTMLAttributes<HTMLButtonEle
 }
 export declare function SelectRow(props: SelectRowProps): React.ReactElement;
 
-/** A row of a manage list (tie types, highlight labels): colour swatch that cycles, name input, count, delete. */
+/** A row of a manage list (tie types, note labels): colour swatch that cycles, name input, count, delete. */
 export interface SwatchRowProps extends React.HTMLAttributes<HTMLElement> {
   platform?: any;
   color: any;
@@ -595,4 +595,4 @@ export declare function GraphControls(props: GraphControlsProps): React.ReactEle
 
 export declare const ICON_NAMES: IconName[];
 
-declare global { interface Window { DogEar: { AppShell: typeof AppShell; Container: typeof Container; ScrollArea: typeof ScrollArea; AppBody: typeof AppBody; Wordmark: typeof Wordmark; Icon: typeof Icon; Button: typeof Button; IconButton: typeof IconButton; TextButton: typeof TextButton; MicButton: typeof MicButton; MicPill: typeof MicPill; Fab: typeof Fab; SegmentedControl: typeof SegmentedControl; Tabs: typeof Tabs; Tab: typeof Tab; BottomTabBar: typeof BottomTabBar; AppHeader: typeof AppHeader; AccountButton: typeof AccountButton; Menu: typeof Menu; MenuItem: typeof MenuItem; Chip: typeof Chip; Badge: typeof Badge; Dot: typeof Dot; Field: typeof Field; TextInput: typeof TextInput; Select: typeof Select; TextArea: typeof TextArea; SearchField: typeof SearchField; Honeypot: typeof Honeypot; ErrorText: typeof ErrorText; Eyebrow: typeof Eyebrow; SectionHeader: typeof SectionHeader; EmptyState: typeof EmptyState; AuthCard: typeof AuthCard; Panel: typeof Panel; FeatureTile: typeof FeatureTile; SuccessDisc: typeof SuccessDisc; BookCover: typeof BookCover; BookCard: typeof BookCard; AddBookCard: typeof AddBookCard; RequestRow: typeof RequestRow; WordEntry: typeof WordEntry; WordCard: typeof WordCard; Suggestion: typeof Suggestion; Note: typeof Note; HighlightRow: typeof HighlightRow; HighlightCard: typeof HighlightCard; SelectRow: typeof SelectRow; SwatchRow: typeof SwatchRow; Scrim: typeof Scrim; Drawer: typeof Drawer; DrawerHeader: typeof DrawerHeader; DrawerBody: typeof DrawerBody; Sheet: typeof Sheet; SheetHeader: typeof SheetHeader; Dialog: typeof Dialog; Toast: typeof Toast; Popover: typeof Popover; SyncStatus: typeof SyncStatus; HintBar: typeof HintBar; ActionBanner: typeof ActionBanner; SelectionBar: typeof SelectionBar; GraphCanvas: typeof GraphCanvas; CharacterNode: typeof CharacterNode; NodePill: typeof NodePill; TieLabel: typeof TieLabel; CanvasToolbar: typeof CanvasToolbar; GraphControls: typeof GraphControls; ICON_NAMES: IconName[] } } }
+declare global { interface Window { DogEar: { AppShell: typeof AppShell; Container: typeof Container; ScrollArea: typeof ScrollArea; AppBody: typeof AppBody; Wordmark: typeof Wordmark; Icon: typeof Icon; Button: typeof Button; IconButton: typeof IconButton; TextButton: typeof TextButton; MicButton: typeof MicButton; MicPill: typeof MicPill; Fab: typeof Fab; SegmentedControl: typeof SegmentedControl; Tabs: typeof Tabs; Tab: typeof Tab; BottomTabBar: typeof BottomTabBar; AppHeader: typeof AppHeader; AccountButton: typeof AccountButton; Menu: typeof Menu; MenuItem: typeof MenuItem; Chip: typeof Chip; Badge: typeof Badge; Dot: typeof Dot; Field: typeof Field; TextInput: typeof TextInput; Select: typeof Select; TextArea: typeof TextArea; SearchField: typeof SearchField; Honeypot: typeof Honeypot; ErrorText: typeof ErrorText; Eyebrow: typeof Eyebrow; SectionHeader: typeof SectionHeader; EmptyState: typeof EmptyState; AuthCard: typeof AuthCard; Panel: typeof Panel; FeatureTile: typeof FeatureTile; SuccessDisc: typeof SuccessDisc; BookCover: typeof BookCover; BookCard: typeof BookCard; AddBookCard: typeof AddBookCard; RequestRow: typeof RequestRow; WordEntry: typeof WordEntry; WordCard: typeof WordCard; Suggestion: typeof Suggestion; HelperText: typeof HelperText; NoteRow: typeof NoteRow; NoteCard: typeof NoteCard; SelectRow: typeof SelectRow; SwatchRow: typeof SwatchRow; Scrim: typeof Scrim; Drawer: typeof Drawer; DrawerHeader: typeof DrawerHeader; DrawerBody: typeof DrawerBody; Sheet: typeof Sheet; SheetHeader: typeof SheetHeader; Dialog: typeof Dialog; Toast: typeof Toast; Popover: typeof Popover; SyncStatus: typeof SyncStatus; HintBar: typeof HintBar; ActionBanner: typeof ActionBanner; SelectionBar: typeof SelectionBar; GraphCanvas: typeof GraphCanvas; CharacterNode: typeof CharacterNode; NodePill: typeof NodePill; TieLabel: typeof TieLabel; CanvasToolbar: typeof CanvasToolbar; GraphControls: typeof GraphControls; ICON_NAMES: IconName[] } } }

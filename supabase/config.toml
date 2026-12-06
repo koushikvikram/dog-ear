@@ -7,7 +7,7 @@ site_url = "http://localhost:5173/"
 additional_redirect_urls = ["http://localhost:5173/", "https://YOUR-USER.github.io/YOUR-REPO/"]
 
 [auth.email]
-enable_signup = false
+enabled = true                 # magic-link sign-in; [auth] enable_signup above is what keeps it invite-only
 double_confirm_changes = true
 enable_confirmations = true
 

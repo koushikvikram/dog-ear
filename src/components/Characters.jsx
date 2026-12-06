@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase.js'
 import {
   ActionBanner, Button, CanvasToolbar, CharacterNode, Chip, Dot, EmptyState, ErrorText, Eyebrow, Fab, Field, GraphCanvas,
-  GraphControls, HighlightRow, HintBar, Icon, IconButton, NodePill, Panel, Popover, SectionHeader, Select, SelectionBar, SwatchRow, Tab, TextArea,
+  GraphControls, HintBar, Icon, IconButton, NodePill, NoteRow, Panel, Popover, SectionHeader, Select, SelectionBar, SwatchRow, Tab, TextArea,
   TextButton, TextInput, TieLabel,
 } from '../design-system/index.js'
 import { firstName as first, uid, useToast } from '../util.jsx'
 import { FormOverlay } from '../ui/overlays.jsx'
 import { TIE_COLORS, TIE_UNTYPED, UNLABELLED, avatarColor, labelColor, tieColor } from '../ui/palette.js'
-import { useDraftNames } from './Highlights.jsx'
+import { useDraftNames } from './Notes.jsx'
 import { DESK, PHONE, arrow, autoArrange, clip, deskEdges, fitView, phoneEdge, typeStyle } from './graph.js'
 
 const TIP = 'dogear.tipGraph'
@@ -190,12 +190,13 @@ function MergeOffer({ twin, byId, mine, platform, onMerge }) {
   )
 }
 
-/* ---------------- shared: note cards and tagged highlights ---------------- */
+/* ---------------- shared: quick facts and notes about the character ---------------- */
 
-// A character's notes as cards. Before the note-cards migration a character has one plain `notes` text instead.
-const cardsOf = c => Array.isArray(c.note_cards) ? c.note_cards : (c.notes?.trim() ? [{ id: 'legacy', text: c.notes.trim(), page: null }] : [])
+// A character's quick facts: short cards in the reader's order, kept in characters.note_cards.
+// The old characters.notes column is no longer read or written; any text left in it becomes a note later (RFC 0003).
+const cardsOf = c => (Array.isArray(c.note_cards) ? c.note_cards : [])
 
-function NoteCards({ d, c, platform }) {
+function FactCards({ d, c, platform }) {
   const m = platform === 'mobile'
   const toast = useToast()
   const cards = cardsOf(c)
@@ -203,14 +204,14 @@ function NoteCards({ d, c, platform }) {
   const [err, setErr] = useState('')
   const latest = useRef(c); latest.current = c
   const save = async next => {
-    const e = await d.updateCharacter(c.id, { note_cards: next.map(x => (x.id === 'legacy' ? { ...x, id: uid() } : x)), notes: null })
+    const e = await d.updateCharacter(c.id, { note_cards: next })
     setErr(e || ''); return e
   }
   const open = x => { setErr(''); setEdit(x ? { id: x.id, text: x.text, page: x.page ? String(x.page) : '' } : { id: null, text: '', page: '' }) }
   const cancel = () => { setEdit(null); setErr('') }
   async function submit() {
     const text = edit.text.trim()
-    if (!text) return setErr('Write the note first.')
+    if (!text) return setErr('Write the fact first.')
     const card = { id: edit.id || uid(), text, page: edit.page ? Number(edit.page) : null }
     const was = edit
     setEdit(null)   // the card shows at once; the editor comes back with the text if the save fails
@@ -221,11 +222,11 @@ function NoteCards({ d, c, platform }) {
   function remove(x, i) {
     if (edit?.id === x.id) setEdit(null)
     save(cards.filter(y => y.id !== x.id))
-    toast('Note removed', { undo: () => { const now = cardsOf(latest.current).slice(); now.splice(Math.min(i, now.length), 0, x); save(now) } })
+    toast('Fact removed', { undo: () => { const now = cardsOf(latest.current).slice(); now.splice(Math.min(i, now.length), 0, x); save(now) } })
   }
   const editor = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <TextArea size={m ? 'lg' : 'md'} autoFocus value={edit?.text || ''} placeholder="What did you notice?" aria-label={edit?.id ? 'Edit note' : 'New note'}
+      <TextArea size={m ? 'lg' : 'md'} autoFocus value={edit?.text || ''} placeholder={'What do you know about ' + first(c) + '?'} aria-label={edit?.id ? 'Edit fact' : 'New fact'}
         style={{ minHeight: 72, resize: 'vertical' }} onChange={e => { setEdit({ ...edit, text: e.target.value }); setErr('') }}
         onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() } }} />
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -233,7 +234,7 @@ function NoteCards({ d, c, platform }) {
           value={edit?.page || ''} onChange={e => setEdit({ ...edit, page: digits(e.target.value) })} />
         <span style={{ flex: 1 }} />
         <Button variant="subtle" platform={platform} onClick={cancel}>Cancel</Button>
-        <Button onClick={submit}>{edit?.id ? 'Save' : 'Add note'}</Button>
+        <Button onClick={submit}>{edit?.id ? 'Save' : 'Add fact'}</Button>
       </div>
       {err && <ErrorText>{err}</ErrorText>}
     </div>
@@ -242,21 +243,21 @@ function NoteCards({ d, c, platform }) {
     <div key={x.id} {...drag.itemProps(x.id, i)}>
       <Panel platform={platform} style={{ display: 'flex', alignItems: 'flex-start', gap: 2, padding: '6px 4px 6px 14px',
         boxShadow: drag.dragging === x.id ? 'var(--shadow-node)' : undefined, borderColor: drag.dragging === x.id ? 'var(--border-strong)' : undefined }}>
-        <button type="button" onClick={() => { if (!drag.justDropped()) open(x) }} aria-label={'Edit note: ' + x.text}
+        <button type="button" onClick={() => { if (!drag.justDropped()) open(x) }} aria-label={'Edit fact: ' + x.text}
           aria-keyshortcuts={cards.length > 1 ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
           onKeyDown={e => { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveTo(i, i + (e.key === 'ArrowUp' ? -1 : 1)) } }}
           style={{ flex: 1, minWidth: 0, minHeight: 44, padding: '6px 0', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2, textAlign: 'left', cursor: 'inherit' }}>
           <span style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{x.text}</span>
           {x.page ? <span className="app-meta">p. {x.page}</span> : null}
         </button>
-        <IconButton data-nodrag platform={platform} muted label="Delete note" icon="trash-simple" iconSize={16} onClick={() => remove(x, i)} />
+        <IconButton data-nodrag platform={platform} muted label="Delete fact" icon="trash-simple" iconSize={16} onClick={() => remove(x, i)} />
       </Panel>
     </div>
   )
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <SectionHeader title="Notes" count={cards.length} actionLabel={edit && !edit.id ? undefined : '+ Add note'} onAction={() => open(null)} />
-      {cards.length === 0 && !edit && <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>No notes yet. Add the first thing you notice about {first(c)}.</div>}
+      <SectionHeader title="Quick facts" count={cards.length} actionLabel={edit && !edit.id ? undefined : '+ Add fact'} onAction={() => open(null)} />
+      {cards.length === 0 && !edit && <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>No quick facts yet. Add something you know about {first(c)}, like where they work.</div>}
       {cards.length > 1 && !edit && <div className="app-meta" style={{ marginTop: -4 }}>{m ? 'Press and hold a card, then drag it to reorder.' : 'Drag a card to reorder.'}</div>}
       <div ref={drag.listRef} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{cards.map(card)}</div>
       {edit && !edit.id && <Panel platform={platform}>{editor}</Panel>}
@@ -333,38 +334,38 @@ function useDragOrder(items, onMove, enabled) {
   return { listRef, itemProps, dragging: v?.id || null, justDropped: () => Date.now() - dropped.current < 300 }
 }
 
-// Every highlight this character is tagged in, by page. Read-only here: choosing one opens it in Highlights.
-function TaggedHighlights({ d, c, platform, onOpen }) {
+// Every note this character is tagged in, by page. Read-only here: choosing one opens it in Notes.
+function TaggedNotes({ d, c, platform, onOpen }) {
   const m = platform === 'mobile'
-  const list = d.highlights.filter(h => h.mentions?.includes(c.id)).sort((a, b) => a.page - b.page || (a.created_at > b.created_at ? 1 : -1))
-  const labelOf = h => { const l = d.labels.find(x => x.id === h.label_id); return l ? { name: l.name, color: labelColor(l.color_index) } : { name: 'Unlabelled', color: UNLABELLED } }
-  const others = h => h.mentions.filter(id => id !== c.id).map(id => d.characters.find(x => x.id === id)).filter(Boolean).map(first).join(', ')
+  const list = d.notes.filter(n => n.mentions?.includes(c.id)).sort((a, b) => a.page - b.page || (a.created_at > b.created_at ? 1 : -1))
+  const labelOf = n => { const l = d.labels.find(x => x.id === n.label_id); return l ? { name: l.name, color: labelColor(l.color_index) } : { name: 'Unlabelled', color: UNLABELLED } }
+  const others = n => n.mentions.filter(id => id !== c.id).map(id => d.characters.find(x => x.id === id)).filter(Boolean).map(first).join(', ')
   return (
     <div>
-      <SectionHeader title="Highlights" count={list.length} />
+      <SectionHeader title={'Notes about ' + first(c)} count={list.length} />
       {list.length === 0 && (
         <div style={{ fontSize: 14, color: 'var(--text-muted)', padding: '8px 0', lineHeight: 1.5 }}>
-          No highlights tag {first(c)} yet. Pick {first(c)} under Who is in it? when you save a highlight and it shows up here.
+          No notes about {first(c)} yet. Choose {first(c)} under Who is in it? when you save a note.
         </div>
       )}
-      {list.map(h => {
-        const lb = labelOf(h), also = others(h)
+      {list.map(n => {
+        const lb = labelOf(n), also = others(n)
         return m ? (
-          <button key={h.id} type="button" onClick={() => onOpen(h.id)} aria-label={'Open the highlight on page ' + h.page + ' in Highlights'}
+          <button key={n.id} type="button" onClick={() => onOpen(n.id)} aria-label={'Open the note on page ' + n.page + ' in Notes'}
             style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%', textAlign: 'left', padding: '12px 0', borderBottom: '1px solid var(--divider)' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-              <span style={{ fontWeight: 700 }}>p. {h.page}</span><Dot color={lb.color} /><span style={{ color: 'var(--text-muted)' }}>{lb.name}</span>
+              <span style={{ fontWeight: 700 }}>p. {n.page}</span><Dot color={lb.color} /><span style={{ color: 'var(--text-muted)' }}>{lb.name}</span>
             </span>
-            {h.quote && <span className="app-quote" style={{ fontSize: 15, lineHeight: 1.5, color: 'var(--text-quote)' }}>{'“'}{h.quote}{'”'}</span>}
-            {h.note && <span style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-secondary)' }}>{h.note}</span>}
+            {n.quote && <span className="app-quote" style={{ fontSize: 15, lineHeight: 1.5, color: 'var(--text-quote)' }}>{'“'}{n.quote}{'”'}</span>}
+            {n.body && <span style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-secondary)' }}>{n.body}</span>}
             {also && <span style={{ fontSize: 12, color: 'var(--palette-blue)' }}>Also: {also}</span>}
           </button>
         ) : (
-          <HighlightRow key={h.id} page={h.page} label={lb.name} labelColor={lb.color} quote={h.quote || null} note={h.note || null}
-            mentions={also ? 'Also: ' + also : null} onOpen={() => onOpen(h.id)} />
+          <NoteRow key={n.id} page={n.page} label={lb.name} labelColor={lb.color} quote={n.quote || null} body={n.body || null}
+            mentions={also ? 'Also: ' + also : null} onOpen={() => onOpen(n.id)} />
         )
       })}
-      {list.length > 0 && <div className="app-meta" style={{ marginTop: 8 }}>Choose one to open it on the Highlights tab.</div>}
+      {list.length > 0 && <div className="app-meta" style={{ marginTop: 8 }}>Choose one to open it on the Notes tab.</div>}
     </div>
   )
 }
@@ -444,7 +445,7 @@ function TypesManager({ d, platform, hidden, setHidden, bookId }) {
 
 /* ---------------- desktop ---------------- */
 
-function DeskGraph({ d, header, onOpenHighlight }) {
+function DeskGraph({ d, header, onOpenNote }) {
   const toast = useToast()
   const { byId, typesById } = useGraphBasics(d)
   const [sel, setSel] = useState(null), [selTie, setSelTie] = useState(null)
@@ -612,7 +613,7 @@ function DeskGraph({ d, header, onOpenHighlight }) {
       {drawer === 'add' && <AddCharDrawer d={d} onClose={() => setDrawer(null)}
         at={() => ({ x: (size.W / 2 - view.tx) / view.k + (Math.random() - 0.5) * 80, y: (size.H / 2 - view.ty) / view.k + (Math.random() - 0.5) * 80 })}
         onAdded={id => { setSel(id); setSelTie(null); setDrawer('char') }} />}
-      {drawer === 'char' && selC && <CharDrawer key={selC.id} d={d} c={selC} byId={byId} typesById={typesById} onClose={() => setDrawer(null)} onOpenHighlight={onOpenHighlight}
+      {drawer === 'char' && selC && <CharDrawer key={selC.id} d={d} c={selC} byId={byId} typesById={typesById} onClose={() => setDrawer(null)} onOpenNote={onOpenNote}
         onOpenTie={id => { setDrawer(null); setSelTie(id); setPop({ mode: 'tie', isNew: false }) }}
         onJump={id => { setSel(id); setSelTie(null) }} onTie={to => newTie(selC.id, to)}
         onRemove={() => { setDrawer(null); setSel(null); d.removeCharacter(selC) }} />}
@@ -682,7 +683,7 @@ function AddCharDrawer({ d, at, onClose, onAdded }) {
   )
 }
 
-function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, onRemove, onOpenHighlight }) {
+function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, onRemove, onOpenNote }) {
   const save = k => v => d.updateCharacter(c.id, { [k]: v })
   const [nm, setNm, commitName] = useSaved(c.name, v => { const t = v.trim(); if (t) d.updateCharacter(c.id, { name: t }); else setNm(c.name) })
   const [job, setJob, commitJob] = useSaved(c.profession, v => save('profession')(v.trim() || null))
@@ -743,8 +744,8 @@ function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, 
         <Field label="Role or job" style={{ flex: 1 }}><TextInput value={job} onChange={e => setJob(e.target.value)} onBlur={commitJob} /></Field>
         <Field label="First seen, page"><TextInput pageNumber inputMode="numeric" value={pg} onChange={e => setPg(digits(e.target.value))} onBlur={commitPg} /></Field>
       </div>
-      <NoteCards d={d} c={c} platform="desktop" />
-      <TaggedHighlights d={d} c={c} platform="desktop" onOpen={onOpenHighlight} />
+      <FactCards d={d} c={c} platform="desktop" />
+      <TaggedNotes d={d} c={c} platform="desktop" onOpen={onOpenNote} />
       <div>
         <SectionHeader title="Ties" count={rels.length} actionLabel={canTie && !adding ? '+ Add tie' : undefined} onAction={() => setAdding(true)} />
         {rels.length === 0 && !adding && (
@@ -786,7 +787,7 @@ function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, 
 
 /* ---------------- phone ---------------- */
 
-function PhoneGraph({ d, onOpenHighlight }) {
+function PhoneGraph({ d, onOpenNote }) {
   const toast = useToast()
   const { byId, typesById } = useGraphBasics(d)
   const [sel, setSel] = useState(null), [link, setLink] = useState(false)
@@ -846,7 +847,7 @@ function PhoneGraph({ d, onOpenHighlight }) {
 
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-      {hint && <HintBar platform="mobile" onDismiss={() => { hideTip(); setHint(false) }}>Tap a character to see its notes and ties. Use + Add tie there to link it to someone else. Drag a character to move it, or the background to pan. Ties opens tie types.</HintBar>}
+      {hint && <HintBar platform="mobile" onDismiss={() => { hideTip(); setHint(false) }}>Tap a character to see their facts, notes and ties. Use + Add tie there to link it to someone else. Drag a character to move it, or the background to pan. Ties opens tie types.</HintBar>}
       <div ref={cv.ref} {...cv.handlers} style={{ flex: 1, minHeight: 0, marginTop: 12, display: 'flex', touchAction: 'none' }}>
       <GraphCanvas style={{ flex: 1, minHeight: 0, cursor: 'grab',
         backgroundSize: 22 * view.k + 'px ' + 22 * view.k + 'px', backgroundPosition: view.tx + 'px ' + view.ty + 'px' }}>
@@ -887,7 +888,7 @@ function PhoneGraph({ d, onOpenHighlight }) {
       </GraphCanvas>
       </div>
 
-      {selC && !link && !sheet && <CharSheet key={selC.id} d={d} c={selC} byId={byId} typesById={typesById} onClose={() => setSel(null)} onOpenHighlight={onOpenHighlight}
+      {selC && !link && !sheet && <CharSheet key={selC.id} d={d} c={selC} byId={byId} typesById={typesById} onClose={() => setSel(null)} onOpenNote={onOpenNote}
         onTie={t => setSheet({ kind: 'tie', draft: { id: t.id, a: t.from_character_id, b: t.to_character_id, type: t.tie_type_id, label: t.label || '', both: !!t.both_ways } })}
         onLink={() => setLink(true)} onEdit={() => setSheet({ kind: 'edit', form: editForm(selC) })}
         onRemove={() => { setSel(null); d.removeCharacter(selC) }} />}
@@ -903,7 +904,7 @@ function PhoneGraph({ d, onOpenHighlight }) {
   )
 }
 
-function CharSheet({ d, c, byId, typesById, onClose, onTie, onLink, onEdit, onRemove, onOpenHighlight }) {
+function CharSheet({ d, c, byId, typesById, onClose, onTie, onLink, onEdit, onRemove, onOpenNote }) {
   const rels = d.ties.filter(t => t.from_character_id === c.id || t.to_character_id === c.id).map(t => {
     const out = t.from_character_id === c.id, o = byId[out ? t.to_character_id : t.from_character_id], ts = typeStyle(typesById, t.tie_type_id)
     return o && { t, color: ts.color, text: (t.both_ways ? c.name + ' ↔ ' + o.name : out ? c.name + ' → ' + o.name : o.name + ' → ' + c.name) + ' · ' + ts.name }
@@ -918,7 +919,7 @@ function CharSheet({ d, c, byId, typesById, onClose, onTie, onLink, onEdit, onRe
         <IconButton platform="mobile" label="Close" onClick={onClose} />
       </div>}>
       {c.aliases?.length > 0 && <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Also known as {c.aliases.join(', ')}</div>}
-      <NoteCards d={d} c={c} platform="mobile" />
+      <FactCards d={d} c={c} platform="mobile" />
       <SectionHeader title="Ties" count={rels.length} actionLabel={d.characters.length > 1 ? '+ Add tie' : undefined} onAction={onLink} style={{ marginTop: 4 }} />
       {rels.length === 0 && <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>
         No ties yet. {d.characters.length > 1 ? 'Use + Add tie, then tap who ' + first(c) + ' is tied to.' : 'Add another character to tie ' + first(c) + ' to.'}
@@ -933,7 +934,7 @@ function CharSheet({ d, c, byId, typesById, onClose, onTie, onLink, onEdit, onRe
         <Button variant="subtle" platform="mobile" onClick={onEdit}>Edit</Button>
         <Button variant="subtle" platform="mobile" tone="danger" onClick={onRemove}>Remove</Button>
       </div>
-      <TaggedHighlights d={d} c={c} platform="mobile" onOpen={onOpenHighlight} />
+      <TaggedNotes d={d} c={c} platform="mobile" onOpen={onOpenNote} />
     </FormOverlay>
   )
 }
