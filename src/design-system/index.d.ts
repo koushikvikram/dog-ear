@@ -261,7 +261,7 @@ export interface EyebrowProps extends React.HTMLAttributes<HTMLElement> {
 }
 export declare function Eyebrow(props: EyebrowProps): React.ReactElement;
 
-/** The heading row of a section in a drawer or sheet (Quick facts, Notes about Elara, Ties): an eyebrow title with an optional count, and an optional accent text action on the right ("+ Add fact", "+ Add tie"). */
+/** The heading row of a section in a drawer or sheet (Notes about Elara, Ties): an eyebrow title with an optional count, and an optional accent text action on the right ("+ Add note about Elara", "+ Add tie"). */
 export interface SectionHeaderProps extends React.HTMLAttributes<HTMLElement> {
   title: React.ReactNode;
   /** Shown as "Title (3)"; 0 or undefined shows the title alone. */

@@ -98,6 +98,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .de-field--mobile .de-field__hint { font-size: 11px; }
 .de-input-wrap { position: relative; display: inline-flex; align-self: flex-start; max-width: 100%; }
 .de-input-wrap--fill { display: flex; flex: 1; align-self: stretch; min-width: 0; }
+/* Room for the clear button. !important so an inline padding shorthand from the page can't cover the button,
+   and so nothing inline has to be removed when it hides (React warns when a longhand is removed under a shorthand). */
+.de-input.de-input--clearing { padding-right: 32px !important; }
 .de-input__clear { position: absolute; top: 1px; right: 1px; bottom: 1px; width: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 0 var(--radius-md) var(--radius-md) 0; color: var(--text-muted); }
 .de-input__clear:hover { color: var(--text); background: var(--surface-active); }
 .de-input__clear:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

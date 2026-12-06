@@ -314,6 +314,9 @@ create index if not exists dictionary_word_prefix on dictionary (word text_patte
 alter table ties add column if not exists both_ways boolean not null default false;
 
 -- A character's notes become a list of cards, in the reader's order: [{ "id", "text", "page" }].
+-- Since RFC 0003, PR C (20261207000000_facts_to_notes.sql), these cards are notes about the character with a
+-- Fact label, and the app no longer reads or writes this column or characters.notes. Both stay, empty, until
+-- the cleanup migration drops them; a new install has nothing in them to convert.
 alter table characters add column if not exists note_cards jsonb not null default '[]'::jsonb;
 alter table characters add constraint characters_note_cards_array check (jsonb_typeof(note_cards) = 'array');
 

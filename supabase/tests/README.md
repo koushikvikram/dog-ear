@@ -4,9 +4,10 @@ RFC 0003 asks for each migration to be tried on a test copy before the real proj
 
 | File | What it's for |
 |---|---|
-| `notes_test_copy.sh` | Resets the local database to just before the rename and loads the sample data. Run it before each test. With `--after-rename` it also applies the rename, so the database is where the real project is before PR B. |
+| `notes_test_copy.sh` | Resets the local database to just before the rename and loads the sample data. Run it before each test. With `--after-rename` it also applies the rename, so the database is where the real project is before PR B; with `--after-features` it applies PR B's migration as well, which is where PR C starts. |
 | `notes_test_seed.sql` | The sample data: two readers, five books (one deleted), highlights with and without labels and tags, a custom label, character cards, leftover `characters.notes` text, a tie, words and a collection. |
 | `notes_migration_before.sql`, `notes_migration_check.sql` | The checks to run around the rename (PR A), here and on the real project. |
+| `facts_to_notes_before.sql`, `facts_to_notes_check.sql` | The checks to run around `20261207000000_facts_to_notes.sql` (PR C): every quick fact, and any leftover `characters.notes` text, becomes a Fact note about its character, in card order. |
 | `notes_features_check.sql` | The check to run after `20261206000000_notes_features.sql` (PR B): notes without a page, `updated_at`, Theory for new books. It needs nothing recorded beforehand. |
 
 ## Setting up
@@ -150,6 +151,56 @@ localsql --single-transaction < docs/reverse-migrations/20261206000000_notes_fea
 ```
 
 Expect `column "page" of relation "notes" contains null values`. To see it go all the way, give every note a page first (`update notes set page = 1 where page is null;`), run it again, and `select column_name from information_schema.columns where table_name = 'notes' and column_name = 'updated_at';` should return nothing. Reset before the next test.
+
+### 7. Facts become notes (PR C)
+
+1. Start from where the real project is before PR C:
+   ```bash
+   supabase/tests/notes_test_copy.sh --after-features
+   ```
+2. Record the facts, apply the migration, and check it:
+   ```bash
+   localsql < supabase/tests/facts_to_notes_before.sql
+   ```
+   ```bash
+   supabase db push
+   ```
+   ```bash
+   localsql < supabase/tests/facts_to_notes_check.sql
+   ```
+   The first prints 5 facts on 4 characters in 2 books; the last should end with `facts to notes: all checks passed`.
+3. Start the app (this branch) and sign in as reader A. In *The Left Hand of Darkness*, check that:
+   - the Notes tab has a teal **Fact 4** chip, and choosing it lists "Envoy of the Ekumen" (p. 1), "Left his ship in orbit", "Exiled for treason" (p. 92) and "Mad, and afraid of the Envoy", each with its character;
+   - Genly's drawer (and, at phone size, his sheet) has no Quick facts, and Notes about Genly lists his two facts; By date, oldest first, has "Envoy of the Ekumen" before "Left his ship in orbit";
+   - the phone tip on the graph reads "Tap a character to see their notes and ties…".
+
+### 8. The PR C reverse, and the cleanup's second run
+
+Straight after test 7, the reverse puts every card back:
+
+```bash
+localsql --single-transaction < docs/reverse-migrations/20261207000000_facts_to_notes.reverse.sql
+```
+
+```bash
+echo "select name, note_cards, notes from characters order by name;" | localsql
+```
+
+Genly has his two cards again, Estraven and Sethe one each, and Argaven his text; there are no Fact notes or labels. Applying the migration again (`localsql --single-transaction < supabase/migrations/20261207000000_facts_to_notes.sql`, with the before-script first) converts them again.
+
+To see the cleanup's second run skip what it has already converted, put a stale copy of a card back, the way a tab on the previous version could, and run the migration's statements again:
+
+```bash
+echo "update characters set note_cards = jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'text', 'Exiled for treason', 'page', 92), jsonb_build_object('id', gen_random_uuid(), 'text', 'A new fact', 'page', null)) where name = 'Estraven';" | localsql
+```
+
+```bash
+localsql --single-transaction < supabase/migrations/20261207000000_facts_to_notes.sql
+```
+
+Estraven should have two Fact notes: "Exiled for treason" once, and "A new fact".
+
+The reverse refuses, and changes nothing, once any converted note has been edited, relabelled, retagged or deleted. Try it by editing one in the app, then running the reverse: it stops with `… have been edited, relabelled, retagged or deleted since`.
 
 ## Afterwards
 

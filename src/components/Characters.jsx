@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase.js'
 import {
   ActionBanner, Button, CanvasToolbar, CharacterNode, Chip, Dot, EmptyState, ErrorText, Eyebrow, Fab, Field, GraphCanvas,
-  GraphControls, HintBar, Icon, IconButton, NodePill, NoteRow, Panel, Popover, SectionHeader, Select, SelectionBar, SwatchRow, Tab, TextArea,
+  GraphControls, HintBar, Icon, IconButton, NodePill, NoteRow, Panel, Popover, SectionHeader, Select, SelectionBar, SwatchRow, Tab,
   TextButton, TextInput, TieLabel,
 } from '../design-system/index.js'
-import { editedDate, firstName as first, noteDate, uid, useToast } from '../util.jsx'
+import { editedDate, firstName as first, noteDate, useToast } from '../util.jsx'
 import { FormOverlay } from '../ui/overlays.jsx'
 import { TIE_COLORS, TIE_UNTYPED, UNLABELLED, avatarColor, labelColor, tieColor } from '../ui/palette.js'
 import { NoteForm, NoteSort, sortNotes, useDraftNames, useNoteSort } from './Notes.jsx'
@@ -190,149 +190,11 @@ function MergeOffer({ twin, byId, mine, platform, onMerge }) {
   )
 }
 
-/* ---------------- shared: quick facts and notes about the character ---------------- */
+/* ---------------- shared: notes about the character ---------------- */
 
-// A character's quick facts: short cards in the reader's order, kept in characters.note_cards.
-// The old characters.notes column is no longer read or written; any text left in it becomes a note later (RFC 0003).
-const cardsOf = c => (Array.isArray(c.note_cards) ? c.note_cards : [])
-
-function FactCards({ d, c, platform }) {
-  const m = platform === 'mobile'
-  const toast = useToast()
-  const cards = cardsOf(c)
-  const [edit, setEdit] = useState(null)   // { id (null for a new card), text, page }
-  const [err, setErr] = useState('')
-  const latest = useRef(c); latest.current = c
-  const save = async next => {
-    const e = await d.updateCharacter(c.id, { note_cards: next })
-    setErr(e || ''); return e
-  }
-  const open = x => { setErr(''); setEdit(x ? { id: x.id, text: x.text, page: x.page ? String(x.page) : '' } : { id: null, text: '', page: '' }) }
-  const cancel = () => { setEdit(null); setErr('') }
-  async function submit() {
-    const text = edit.text.trim()
-    if (!text) return setErr('Write the fact first.')
-    const card = { id: edit.id || uid(), text, page: edit.page ? Number(edit.page) : null }
-    const was = edit
-    setEdit(null)   // the card shows at once; the editor comes back with the text if the save fails
-    if (await save(edit.id ? cards.map(x => (x.id === edit.id ? card : x)) : [...cards, card])) setEdit(was)
-  }
-  const moveTo = (from, to) => { if (to === from || to < 0 || to >= cards.length) return; const next = cards.slice(); next.splice(to, 0, next.splice(from, 1)[0]); save(next) }
-  const drag = useDragOrder(cards, moveTo, !edit && cards.length > 1)
-  function remove(x, i) {
-    if (edit?.id === x.id) setEdit(null)
-    save(cards.filter(y => y.id !== x.id))
-    toast('Fact removed', { undo: () => { const now = cardsOf(latest.current).slice(); now.splice(Math.min(i, now.length), 0, x); save(now) } })
-  }
-  const editor = (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <TextArea size={m ? 'lg' : 'md'} autoFocus value={edit?.text || ''} placeholder={'What do you know about ' + first(c) + '?'} aria-label={edit?.id ? 'Edit fact' : 'New fact'}
-        style={{ minHeight: 72, resize: 'vertical' }} onChange={e => { setEdit({ ...edit, text: e.target.value }); setErr('') }}
-        onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() } }} />
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <TextInput ground={m ? 'page' : 'card'} size={m ? 'lg' : 'md'} inputMode="numeric" placeholder="Page" aria-label="Page (optional)" style={{ width: 88 }}
-          value={edit?.page || ''} onChange={e => setEdit({ ...edit, page: digits(e.target.value) })} />
-        <span style={{ flex: 1 }} />
-        <Button variant="subtle" platform={platform} onClick={cancel}>Cancel</Button>
-        <Button onClick={submit}>{edit?.id ? 'Save' : 'Add fact'}</Button>
-      </div>
-      {err && <ErrorText>{err}</ErrorText>}
-    </div>
-  )
-  const card = (x, i) => edit?.id === x.id ? <Panel key={x.id} platform={platform}>{editor}</Panel> : (
-    <div key={x.id} {...drag.itemProps(x.id, i)}>
-      <Panel platform={platform} style={{ display: 'flex', alignItems: 'flex-start', gap: 2, padding: '6px 4px 6px 14px',
-        boxShadow: drag.dragging === x.id ? 'var(--shadow-node)' : undefined, borderColor: drag.dragging === x.id ? 'var(--border-strong)' : undefined }}>
-        <button type="button" onClick={() => { if (!drag.justDropped()) open(x) }} aria-label={'Edit fact: ' + x.text}
-          aria-keyshortcuts={cards.length > 1 ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-          onKeyDown={e => { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveTo(i, i + (e.key === 'ArrowUp' ? -1 : 1)) } }}
-          style={{ flex: 1, minWidth: 0, minHeight: 44, padding: '6px 0', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2, textAlign: 'left', cursor: 'inherit' }}>
-          <span style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{x.text}</span>
-          {x.page ? <span className="app-meta">p. {x.page}</span> : null}
-        </button>
-        <IconButton data-nodrag platform={platform} muted label="Delete fact" icon="trash-simple" iconSize={16} onClick={() => remove(x, i)} />
-      </Panel>
-    </div>
-  )
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <SectionHeader title="Quick facts" count={cards.length} actionLabel={edit && !edit.id ? undefined : '+ Add fact'} onAction={() => open(null)} />
-      {cards.length === 0 && !edit && <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>No quick facts yet. Add something you know about {first(c)}, like where they work.</div>}
-      {cards.length > 1 && !edit && <div className="app-meta" style={{ marginTop: -4 }}>{m ? 'Press and hold a card, then drag it to reorder.' : 'Drag a card to reorder.'}</div>}
-      <div ref={drag.listRef} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{cards.map(card)}</div>
-      {edit && !edit.id && <Panel platform={platform}>{editor}</Panel>}
-      {err && !edit && <ErrorText>{err}</ErrorText>}
-    </div>
-  )
-}
-
-// Drag to reorder a vertical list. Mouse: drag past 4px (a plain click still clicks). Touch: hold 350ms, then drag
-// (a quick swipe still scrolls). The dragged item follows the pointer; the others slide aside to show where it lands.
-function useDragOrder(items, onMove, enabled) {
-  const listRef = useRef(), els = useRef({}), g = useRef(null), dropped = useRef(0)
-  const [v, setV] = useState(null)   // { id, from, to, dy, h }
-  const vr = useRef(null)   // the same, current between renders (the drop reads it)
-  const show = next => { vr.current = next; setV(next) }
-  const cb = useRef(); cb.current = { onMove }
-  // Once a touch drag has started, stop the page or sheet from scrolling under the finger.
-  useEffect(() => {
-    const el = listRef.current
-    if (!el) return
-    const stop = e => { if (g.current?.active) e.preventDefault() }
-    el.addEventListener('touchmove', stop, { passive: false })
-    return () => el.removeEventListener('touchmove', stop)
-  }, [enabled])
-  const begin = s => {
-    clearTimeout(s.timer); s.active = true
-    try { s.el.setPointerCapture(s.pid) } catch { /* pointer already gone */ }
-    if (s.touch && navigator.vibrate) navigator.vibrate(10)
-    show({ id: s.id, from: s.from, to: s.from, dy: 0, h: s.rects[s.from].height + 8 })
-  }
-  const end = commit => {
-    const s = g.current; g.current = null
-    if (!s) return
-    clearTimeout(s.timer)
-    if (!s.active) return
-    dropped.current = Date.now()
-    const cur = vr.current
-    show(null)
-    if (commit && cur && cur.to !== cur.from) cb.current.onMove(cur.from, cur.to)
-  }
-  const itemProps = (id, i) => ({
-    ref: el => { if (el) els.current[id] = el; else delete els.current[id] },
-    onPointerDown: e => {
-      if (!enabled || e.button > 0 || e.target.closest('[data-nodrag]')) return
-      const rects = items.map(x => els.current[x.id]?.getBoundingClientRect()).filter(Boolean)
-      if (rects.length !== items.length) return
-      const s = { id, from: i, pid: e.pointerId, x0: e.clientX, y0: e.clientY, el: e.currentTarget, touch: e.pointerType !== 'mouse', active: false, rects }
-      g.current = s
-      if (s.touch) s.timer = setTimeout(() => g.current === s && begin(s), 350)
-    },
-    onPointerMove: e => {
-      const s = g.current
-      if (!s || e.pointerId !== s.pid) return
-      const dx = e.clientX - s.x0, dy = e.clientY - s.y0
-      if (!s.active) {
-        if (Math.hypot(dx, dy) > (s.touch ? 8 : 4)) s.touch ? end(false) : begin(s)
-        return
-      }
-      const r = s.rects[s.from], mid = r.top + r.height / 2 + dy
-      const to = s.rects.reduce((n, q, j) => (j !== s.from && q.top + q.height / 2 < mid ? n + 1 : n), 0)
-      if (vr.current) show({ ...vr.current, dy, to })
-    },
-    onPointerUp: e => { if (g.current?.pid === e.pointerId) end(true) },
-    onPointerCancel: () => end(false),
-    onContextMenu: e => { if (g.current) e.preventDefault() },   // a long press opens no menu
-    style: (() => {
-      const base = { position: 'relative', touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', cursor: enabled ? 'grab' : undefined }
-      if (!v) return base
-      if (v.id === id) return { ...base, transform: `translateY(${v.dy}px)`, zIndex: 2, cursor: 'grabbing' }
-      const shift = v.from < v.to && i > v.from && i <= v.to ? -v.h : v.to < v.from && i >= v.to && i < v.from ? v.h : 0
-      return { ...base, transform: `translateY(${shift}px)`, transition: 'transform 150ms ease' }
-    })(),
-  })
-  return { listRef, itemProps, dragging: v?.id || null, justDropped: () => Date.now() - dropped.current < 300 }
-}
+// A character's quick facts were cards kept in characters.note_cards; since RFC 0003, PR C they are notes about
+// the character with a Fact label, listed here with every other note about them. The app no longer reads either
+// old column (note_cards, notes); the cleanup migration drops them.
 
 // Every note about this character, in the book's sort order (the same choice as the Notes tab). Choosing one
 // opens it in Notes; "+ Add note about…" opens the note form here, with this character already chosen.
@@ -754,7 +616,6 @@ function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, 
         <Field label="Role or job" style={{ flex: 1 }}><TextInput value={job} onChange={e => setJob(e.target.value)} onBlur={commitJob} /></Field>
         <Field label="First seen, page"><TextInput pageNumber inputMode="numeric" value={pg} onChange={e => setPg(digits(e.target.value))} onBlur={commitPg} /></Field>
       </div>
-      <FactCards d={d} c={c} platform="desktop" />
       <TaggedNotes d={d} c={c} platform="desktop" onOpen={onOpenNote} onQueued={onQueued} />
       <div>
         <SectionHeader title="Ties" count={rels.length} actionLabel={canTie && !adding ? '+ Add tie' : undefined} onAction={() => setAdding(true)} />
@@ -857,7 +718,7 @@ function PhoneGraph({ d, onOpenNote, onQueued }) {
 
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-      {hint && <HintBar platform="mobile" onDismiss={() => { hideTip(); setHint(false) }}>Tap a character to see their facts, notes and ties. Use + Add tie there to link it to someone else. Drag a character to move it, or the background to pan. Ties opens tie types.</HintBar>}
+      {hint && <HintBar platform="mobile" onDismiss={() => { hideTip(); setHint(false) }}>Tap a character to see their notes and ties. Use + Add tie there to link it to someone else. Drag a character to move it, or the background to pan. Ties opens tie types.</HintBar>}
       <div ref={cv.ref} {...cv.handlers} style={{ flex: 1, minHeight: 0, marginTop: 12, display: 'flex', touchAction: 'none' }}>
       <GraphCanvas style={{ flex: 1, minHeight: 0, cursor: 'grab',
         backgroundSize: 22 * view.k + 'px ' + 22 * view.k + 'px', backgroundPosition: view.tx + 'px ' + view.ty + 'px' }}>
@@ -929,7 +790,6 @@ function CharSheet({ d, c, byId, typesById, onClose, onTie, onLink, onEdit, onRe
         <IconButton platform="mobile" label="Close" onClick={onClose} />
       </div>}>
       {c.aliases?.length > 0 && <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Also known as {c.aliases.join(', ')}</div>}
-      <FactCards d={d} c={c} platform="mobile" />
       <SectionHeader title="Ties" count={rels.length} actionLabel={d.characters.length > 1 ? '+ Add tie' : undefined} onAction={onLink} style={{ marginTop: 4 }} />
       {rels.length === 0 && <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>
         No ties yet. {d.characters.length > 1 ? 'Use + Add tie, then tap who ' + first(c) + ' is tied to.' : 'Add another character to tie ' + first(c) + ' to.'}
