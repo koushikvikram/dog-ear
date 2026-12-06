@@ -259,6 +259,8 @@ export function NoteForm({ d, platform, n, draft, onClose, onSaved }) {
       onClear={() => put({ page: '' })} clearLabel="Clear page" {...extra} />
   )
   // A theory that changes over several notes shows up in date order; one note rewritten keeps only its last version.
+  // Neither field is required on its own, but a note needs one of them (save() says so if both are empty).
+  const eitherHint = <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-muted)', marginTop: -4 }}>Write a thought, a quote, or both.</div>
   const editHint = n && <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-muted)' }}>Changed your mind? Add a new note instead, so you can see how your view changed.</div>
 
   if (m) return (
@@ -271,7 +273,8 @@ export function NoteForm({ d, platform, n, draft, onClose, onSaved }) {
       </div>
       <Field platform="mobile" label="Your thought"><TextArea size="lg" style={{ minHeight: 72 }} placeholder="What are you thinking?" value={f.body} onChange={e => put({ body: e.target.value })} /></Field>
       <Field platform="mobile" label="Quote from the page"><TextArea size="lg" className="app-quote" style={{ minHeight: 72 }} value={f.quote} onChange={e => put({ quote: e.target.value })} /></Field>
-      {d.characters.length > 0 && <div><div style={cap}>Who is it about?</div><div role="group" aria-label="Characters this note is about" style={chipRow}>{people}</div></div>}
+      {eitherHint}
+      {d.characters.length > 0 && <div><div style={cap}>Who is it about? (optional)</div><div role="group" aria-label="Characters this note is about" style={chipRow}>{people}</div></div>}
       {err && <ErrorText>{err}</ErrorText>}
       {editHint}
       <div style={{ display: 'flex', gap: 8 }}>
@@ -288,19 +291,20 @@ export function NoteForm({ d, platform, n, draft, onClose, onSaved }) {
   )
   return (
     <FormOverlay title={n ? 'Edit note' : 'New note'} onClose={onClose}>
-      <Field label="Page" hint="Optional">
+      <Field label="Page (optional)">
         {pageInput({ pageNumber: true, style: { width: 110 } })}
       </Field>
       <div className="de-field">
-        {micRow('Quote from the book (optional)', qDict)}
-        <TextInput as="textarea" rows={3} aria-label="Quote from the book" value={f.quote} placeholder="Type it or dictate it" onChange={e => put({ quote: e.target.value })}
-          className="app-quote" style={{ padding: '10px 14px', lineHeight: 1.5, resize: 'vertical', fontSize: 16 }} />
-      </div>
-      <div className="de-field">
-        {micRow('Your note (optional)', nDict)}
+        {micRow('Your note', nDict)}
         <TextInput as="textarea" rows={3} aria-label="Your note" value={f.body} placeholder="What are you thinking?" onChange={e => put({ body: e.target.value })}
           style={{ padding: '10px 14px', lineHeight: 1.5, resize: 'vertical' }} />
       </div>
+      <div className="de-field">
+        {micRow('Quote from the book', qDict)}
+        <TextInput as="textarea" rows={3} aria-label="Quote from the book" value={f.quote} placeholder="Type it or dictate it" onChange={e => put({ quote: e.target.value })}
+          className="app-quote" style={{ padding: '10px 14px', lineHeight: 1.5, resize: 'vertical', fontSize: 16 }} />
+      </div>
+      {eitherHint}
       {err && <ErrorText>{err}</ErrorText>}
       <div><Eyebrow style={{ marginBottom: 8 }}>Label</Eyebrow><div role="group" aria-label="Label" style={{ ...chipRow, gap: 8 }}>{labels}</div></div>
       {d.characters.length > 0 && <div><Eyebrow style={{ marginBottom: 8 }}>Who is it about? (optional)</Eyebrow><div role="group" aria-label="Characters this note is about" style={{ ...chipRow, gap: 8 }}>{people}</div></div>}
