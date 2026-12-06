@@ -72,8 +72,23 @@ export function ToastProvider({ children }) {
     setCur({ id, message, undo: opts.undo })
   }, [settle])
 
+  // Leaving the page (reload, close, or switching away, which is all mobile Safari reports) commits at once:
+  // the timer would never fire. settle() clears live first, so the commit runs once and Undo can't follow it.
+  useEffect(() => {
+    const flush = () => { if (live.current?.commit) { settle(true); setCur(null) } }
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush() }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => { window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', onVisibility) }
+  }, [settle])
+
   const dismiss = () => { settle(true); setCur(null) }
-  const undo = () => { const u = cur.undo; settle(false); setCur(null); u() }
+  // Undo only while this toast still holds its commit; once committed, the item is gone for good.
+  const undo = () => {
+    const u = cur.undo, holding = live.current?.id === cur.id
+    settle(false); setCur(null)
+    if (holding) u()
+  }
 
   return (
     <ToastCtx.Provider value={{ notify, setPlacement }}>
