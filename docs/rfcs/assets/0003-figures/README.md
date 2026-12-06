@@ -9,6 +9,7 @@ These scripts draw the images under each review comment and open question in [RF
 | `eng.py` | `0003-e*.svg`, one per engineering comment except E13, which needs no image |
 | `questions.py` | `0003-oq-1.svg`, for open question 1. Its app screens follow the real desktop character drawer and notes list. |
 | `pr_a.py` | `0003-pr-a-*.png`, before-and-after screenshots for PR A (the rename), with the changed words outlined |
+| `db_tests.py` | `0003-db-*.svg` and `.png`, the guide in PR A's description to how the database change was tested. It needs `rsvg-convert` for the PNGs. |
 
 ## Regenerating
 
