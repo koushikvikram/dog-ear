@@ -197,12 +197,13 @@ function MergeOffer({ twin, byId, mine, platform, onMerge }) {
 // old column (note_cards, notes); the cleanup migration drops them.
 
 // Every note about this character, in the book's sort order (the same choice as the Notes tab). Choosing one
-// opens it in Notes; "+ Add note about…" opens the note form here, with this character already chosen.
-function TaggedNotes({ d, c, platform, onOpen, onQueued }) {
+// opens the note form here to edit or remove it, and "+ Add note about…" opens it with this character already
+// chosen: either way the reader stays on the Characters tab.
+function TaggedNotes({ d, c, platform, onQueued }) {
   const m = platform === 'mobile'
   const toast = useToast()
   const [sort, setSort] = useNoteSort(d.book.id, platform)
-  const [adding, setAdding] = useState(false)
+  const [form, setForm] = useState(null)   // { n } to edit a note, { draft } for a new one
   const list = sortNotes(d.notes.filter(n => n.mentions?.includes(c.id)), sort)
   const labelOf = n => { const l = d.labels.find(x => x.id === n.label_id); return l ? { name: l.name, color: labelColor(l.color_index) } : { name: 'Unlabelled', color: UNLABELLED } }
   const others = n => n.mentions.filter(id => id !== c.id).map(id => d.characters.find(x => x.id === id)).filter(Boolean).map(first).join(', ')
@@ -210,7 +211,7 @@ function TaggedNotes({ d, c, platform, onOpen, onQueued }) {
   const hasPage = n => n.page !== null && n.page !== undefined
   return (
     <div>
-      <SectionHeader title={'Notes about ' + name} count={list.length} actionLabel={add} onAction={() => setAdding(true)} />
+      <SectionHeader title={'Notes about ' + name} count={list.length} actionLabel={add} onAction={() => setForm({ draft: { page: '', mentions: [c.id] } })} />
       {list.length === 0 && (
         <div style={{ fontSize: 14, color: 'var(--text-muted)', padding: '8px 0', lineHeight: 1.5 }}>
           No notes about {name} yet. Use {add}, or choose {name} under Who is it about? when you save a note.
@@ -220,7 +221,7 @@ function TaggedNotes({ d, c, platform, onOpen, onQueued }) {
       {list.map(n => {
         const lb = labelOf(n), also = others(n), date = noteDate(n.created_at), edited = editedDate(n)
         return m ? (
-          <button key={n.id} type="button" onClick={() => onOpen(n.id)} aria-label={'Open the note ' + (hasPage(n) ? 'on page ' + n.page : 'with no page') + ' in Notes'}
+          <button key={n.id} type="button" onClick={() => setForm({ n })} aria-label={'Edit the note ' + (hasPage(n) ? 'on page ' + n.page : 'with no page')}
             style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%', textAlign: 'left', padding: '12px 0', borderBottom: '1px solid var(--divider)' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
               <span style={{ fontWeight: 700 }}>{hasPage(n) ? 'p. ' + n.page : 'No page'}</span><Dot color={lb.color} /><span style={{ color: 'var(--text-muted)' }}>{lb.name}</span>
@@ -232,11 +233,11 @@ function TaggedNotes({ d, c, platform, onOpen, onQueued }) {
           </button>
         ) : (
           <NoteRow key={n.id} page={n.page} label={lb.name} labelColor={lb.color} quote={n.quote || null} body={n.body || null}
-            mentions={also ? 'Also: ' + also : null} date={date} edited={edited} onOpen={() => onOpen(n.id)} />
+            mentions={also ? 'Also: ' + also : null} date={date} edited={edited} onOpen={() => setForm({ n })} />
         )
       })}
-      {list.length > 0 && <div className="app-meta" style={{ marginTop: 8 }}>Choose one to open it on the Notes tab.</div>}
-      {adding && <NoteForm d={d} platform={platform} draft={{ page: '', mentions: [c.id] }} onClose={() => setAdding(false)}
+      {list.length > 0 && <div className="app-meta" style={{ marginTop: 8 }}>Choose one to edit or remove it.</div>}
+      {form && <NoteForm d={d} platform={platform} n={form.n} draft={form.draft} onClose={() => setForm(null)}
         onSaved={(msg, opts) => { toast(msg, opts); onQueued && onQueued() }} />}
     </div>
   )
@@ -317,7 +318,7 @@ function TypesManager({ d, platform, hidden, setHidden, bookId }) {
 
 /* ---------------- desktop ---------------- */
 
-function DeskGraph({ d, header, onOpenNote, onQueued }) {
+function DeskGraph({ d, header, onQueued }) {
   const toast = useToast()
   const { byId, typesById } = useGraphBasics(d)
   const [sel, setSel] = useState(null), [selTie, setSelTie] = useState(null)
@@ -485,7 +486,7 @@ function DeskGraph({ d, header, onOpenNote, onQueued }) {
       {drawer === 'add' && <AddCharDrawer d={d} onClose={() => setDrawer(null)}
         at={() => ({ x: (size.W / 2 - view.tx) / view.k + (Math.random() - 0.5) * 80, y: (size.H / 2 - view.ty) / view.k + (Math.random() - 0.5) * 80 })}
         onAdded={id => { setSel(id); setSelTie(null); setDrawer('char') }} />}
-      {drawer === 'char' && selC && <CharDrawer key={selC.id} d={d} c={selC} byId={byId} typesById={typesById} onClose={() => setDrawer(null)} onOpenNote={onOpenNote} onQueued={onQueued}
+      {drawer === 'char' && selC && <CharDrawer key={selC.id} d={d} c={selC} byId={byId} typesById={typesById} onClose={() => setDrawer(null)} onQueued={onQueued}
         onOpenTie={id => { setDrawer(null); setSelTie(id); setPop({ mode: 'tie', isNew: false }) }}
         onJump={id => { setSel(id); setSelTie(null) }} onTie={to => newTie(selC.id, to)}
         onRemove={() => { setDrawer(null); setSel(null); d.removeCharacter(selC) }} />}
@@ -555,7 +556,7 @@ function AddCharDrawer({ d, at, onClose, onAdded }) {
   )
 }
 
-function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, onRemove, onOpenNote, onQueued }) {
+function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, onRemove, onQueued }) {
   const save = k => v => d.updateCharacter(c.id, { [k]: v })
   const [nm, setNm, commitName] = useSaved(c.name, v => { const t = v.trim(); if (t) d.updateCharacter(c.id, { name: t }); else setNm(c.name) })
   const [job, setJob, commitJob] = useSaved(c.profession, v => save('profession')(v.trim() || null))
@@ -616,7 +617,7 @@ function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, 
         <Field label="Role or job" style={{ flex: 1 }}><TextInput value={job} onChange={e => setJob(e.target.value)} onBlur={commitJob} /></Field>
         <Field label="First seen, page"><TextInput pageNumber inputMode="numeric" value={pg} onChange={e => setPg(digits(e.target.value))} onBlur={commitPg} /></Field>
       </div>
-      <TaggedNotes d={d} c={c} platform="desktop" onOpen={onOpenNote} onQueued={onQueued} />
+      <TaggedNotes d={d} c={c} platform="desktop" onQueued={onQueued} />
       <div>
         <SectionHeader title="Ties" count={rels.length} actionLabel={canTie && !adding ? '+ Add tie' : undefined} onAction={() => setAdding(true)} />
         {rels.length === 0 && !adding && (
@@ -658,7 +659,7 @@ function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, 
 
 /* ---------------- phone ---------------- */
 
-function PhoneGraph({ d, onOpenNote, onQueued }) {
+function PhoneGraph({ d, onQueued }) {
   const toast = useToast()
   const { byId, typesById } = useGraphBasics(d)
   const [sel, setSel] = useState(null), [link, setLink] = useState(false)
@@ -759,7 +760,7 @@ function PhoneGraph({ d, onOpenNote, onQueued }) {
       </GraphCanvas>
       </div>
 
-      {selC && !link && !sheet && <CharSheet key={selC.id} d={d} c={selC} byId={byId} typesById={typesById} onClose={() => setSel(null)} onOpenNote={onOpenNote} onQueued={onQueued}
+      {selC && !link && !sheet && <CharSheet key={selC.id} d={d} c={selC} byId={byId} typesById={typesById} onClose={() => setSel(null)} onQueued={onQueued}
         onTie={t => setSheet({ kind: 'tie', draft: { id: t.id, a: t.from_character_id, b: t.to_character_id, type: t.tie_type_id, label: t.label || '', both: !!t.both_ways } })}
         onLink={() => setLink(true)} onEdit={() => setSheet({ kind: 'edit', form: editForm(selC) })}
         onRemove={() => { setSel(null); d.removeCharacter(selC) }} />}
@@ -775,7 +776,7 @@ function PhoneGraph({ d, onOpenNote, onQueued }) {
   )
 }
 
-function CharSheet({ d, c, byId, typesById, onClose, onTie, onLink, onEdit, onRemove, onOpenNote, onQueued }) {
+function CharSheet({ d, c, byId, typesById, onClose, onTie, onLink, onEdit, onRemove, onQueued }) {
   const rels = d.ties.filter(t => t.from_character_id === c.id || t.to_character_id === c.id).map(t => {
     const out = t.from_character_id === c.id, o = byId[out ? t.to_character_id : t.from_character_id], ts = typeStyle(typesById, t.tie_type_id)
     return o && { t, color: ts.color, text: (t.both_ways ? c.name + ' ↔ ' + o.name : out ? c.name + ' → ' + o.name : o.name + ' → ' + c.name) + ' · ' + ts.name }
@@ -804,7 +805,7 @@ function CharSheet({ d, c, byId, typesById, onClose, onTie, onLink, onEdit, onRe
         <Button variant="subtle" platform="mobile" onClick={onEdit}>Edit</Button>
         <Button variant="subtle" platform="mobile" tone="danger" onClick={onRemove}>Remove</Button>
       </div>
-      <TaggedNotes d={d} c={c} platform="mobile" onOpen={onOpenNote} onQueued={onQueued} />
+      <TaggedNotes d={d} c={c} platform="mobile" onQueued={onQueued} />
     </FormOverlay>
   )
 }

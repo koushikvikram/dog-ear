@@ -60,7 +60,7 @@ const savedMessage = (page, queued) => {
 }
 const BAD_PAGE = 'A page number starts at 1.'
 
-export default function Notes({ d, platform, header, onQueued, focusId, onFocused }) {
+export default function Notes({ d, platform, header, onQueued }) {
   const m = platform === 'mobile'
   const toast = useToast()
   const [page, setPage] = useState(''), [body, setBody] = useState(''), [quote, setQuote] = useState('')
@@ -74,13 +74,6 @@ export default function Notes({ d, platform, header, onQueued, focusId, onFocuse
   const dict = useDictation(t => { setBody(b => joinText(b, t)); setMsg('') }, setMsg)
 
   useEffect(() => { if (labelId && !d.labels.some(l => l.id === labelId)) setLabelId('') }, [d.labels, labelId])
-  // opened from a character on the graph: show that note
-  useEffect(() => {
-    if (!focusId) return
-    const n = d.notes.find(x => x.id === focusId)
-    if (n) { setFilter('all'); setForm({ n }) }
-    onFocused && onFocused()
-  }, [focusId])  // eslint-disable-line
   useEffect(() => { if (filter !== 'all' && filter !== 'none' && !d.labels.some(l => l.id === filter)) setFilter('all') }, [d.labels, filter])
 
   async function save() {

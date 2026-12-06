@@ -21,8 +21,6 @@ export default function Book({ bookId }) {
   const platform = usePlatform(), m = platform === 'mobile'
   const d = useBookData(bookId)
   const [tab, setTab] = useState('notes')
-  const [focusNote, setFocusNote] = useState(null)   // a note chosen from a character, opened on the Notes tab
-  const openNote = id => { setFocusNote(id); setTab('notes') }
   const [switcher, setSwitcher] = useState(false)
   const [queuedN, setQueuedN] = useState(0)
   const [online, setOnline] = useState(navigator.onLine)
@@ -59,8 +57,7 @@ export default function Book({ bookId }) {
   if (m) return (
     <AppShell platform="mobile">
       <AppHeader title={d.book?.title || 'Book'} backHref="#/" backLabel="Back to Your books" trailing={ready ? sync : null} />
-      <AppBody>{body || <Section key={bookId} d={d} platform="mobile" header={() => null} onQueued={refreshQueue}
-        onOpenNote={openNote} focusId={focusNote} onFocused={() => setFocusNote(null)} />}</AppBody>
+      <AppBody>{body || <Section key={bookId} d={d} platform="mobile" header={() => null} onQueued={refreshQueue} />}</AppBody>
       <BottomTabBar items={[
         { label: 'Notes', icon: 'note-tab', selected: tab === 'notes', onClick: () => setTab('notes') },
         { label: 'Characters', icon: 'graph', selected: tab === 'chars', onClick: () => setTab('chars') },
@@ -102,8 +99,7 @@ export default function Book({ bookId }) {
             </Button>
           )}
         </div>
-        {body || <Section key={bookId} d={d} platform="desktop" header={header} onQueued={refreshQueue}
-          onOpenNote={openNote} focusId={focusNote} onFocused={() => setFocusNote(null)} />}
+        {body || <Section key={bookId} d={d} platform="desktop" header={header} onQueued={refreshQueue} />}
       </Container>
       {switcher && <BookSwitcher current={bookId} onClose={() => setSwitcher(false)} />}
     </AppShell>
