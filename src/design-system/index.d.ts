@@ -193,6 +193,8 @@ export declare function Dot(props: DotProps): React.ReactElement;
 /** A label wrapping its control: text-muted label above, 6px gap (13px) on desktop, 4px gap (12px) on phone Book. */
 export interface FieldProps extends React.HTMLAttributes<HTMLElement> {
   label: ReactNode;
+  /** A small muted line under the control, such as "Optional" under the page field. */
+  hint?: ReactNode;
   platform?: "desktop" | "mobile";
   children: React.ReactNode;
 }
@@ -205,6 +207,12 @@ export interface TextInputProps extends React.HTMLAttributes<HTMLElement> {
   size?: "md" | "lg";
   invalid?: boolean;
   pageNumber?: boolean;
+  /** Shows a clear (×) button at the right edge while the input has a value. Focus returns to the input. */
+  onClear?: (e?: any) => void;
+  /** The clear button's accessible name, such as "Clear page". Default "Clear". */
+  clearLabel?: string;
+  /** With onClear: the input and its button fill the container (both ways), instead of keeping the input's own size. */
+  fill?: boolean;
   /** ...input props */
 }
 export declare function TextInput(props: TextInputProps): React.ReactElement;
@@ -380,26 +388,36 @@ export interface HelperTextProps extends React.HTMLAttributes<HTMLElement> {
 }
 export declare function HelperText(props: HelperTextProps): React.ReactElement;
 
-/** Desktop note: 26px page numeral, label dot and name, serif quote, thought, mentions in palette-blue. */
+/** Desktop note: 26px page numeral (or "No page"), label dot and name, serif quote, thought, mentions in palette-blue, then the date. */
 export interface NoteRowProps extends React.HTMLAttributes<HTMLElement> {
-  page: number | string;
+  /** Empty (null, undefined or "") for a note without a page: the caption reads "No page" and the numeral slot stays empty. */
+  page?: number | string | null;
   label: any;
   labelColor: any;
   quote?: any;
   body?: any;
   mentions?: any;
+  /** When the note was written, as display text ("4 Dec", "4 Dec 2025"). */
+  date?: React.ReactNode;
+  /** When its words or page last changed, if they did: shown as "· edited 5 Dec". */
+  edited?: React.ReactNode;
   onOpen: (e?: any) => void;
 }
 export declare function NoteRow(props: NoteRowProps): React.ReactElement;
 
-/** Phone note: "p. N", label, trash button, then quote, thought and names. */
+/** Phone note: "p. N" (or "No page"), label, trash button, then quote, thought, names and the date. */
 export interface NoteCardProps extends React.HTMLAttributes<HTMLElement> {
-  page: number | string;
+  /** Empty (null, undefined or "") for a note without a page: the header reads "No page". */
+  page?: number | string | null;
   label: any;
   labelColor: any;
   quote?: any;
   body?: any;
   names?: any;
+  /** When the note was written, as display text ("4 Dec", "4 Dec 2025"). */
+  date?: React.ReactNode;
+  /** When its words or page last changed, if they did: shown as "· edited 5 Dec". */
+  edited?: React.ReactNode;
   onOpen: (e?: any) => void;
   onRemove: (e?: any) => void;
 }
@@ -413,6 +431,19 @@ export interface SelectRowProps extends React.ButtonHTMLAttributes<HTMLButtonEle
   action?: React.ReactNode;
 }
 export declare function SelectRow(props: SelectRowProps): React.ReactElement;
+
+/** How a list of notes is ordered: By page or By date (a radio group), and with By date a Newest first / Oldest first button that flips it. */
+export interface SortControlProps extends React.HTMLAttributes<HTMLElement> {
+  by?: "page" | "date";
+  /** With by="date": "desc" is newest first, "asc" oldest first. */
+  dir?: "desc" | "asc";
+  onBy?: (by: "page" | "date") => void;
+  onDir?: (dir: "desc" | "asc") => void;
+  platform?: "desktop" | "mobile";
+  /** The radio group's accessible name. Default "Sort notes". */
+  label?: string;
+}
+export declare function SortControl(props: SortControlProps): React.ReactElement;
 
 /** A row of a manage list (tie types, note labels): colour swatch that cycles, name input, count, delete. */
 export interface SwatchRowProps extends React.HTMLAttributes<HTMLElement> {
@@ -595,4 +626,4 @@ export declare function GraphControls(props: GraphControlsProps): React.ReactEle
 
 export declare const ICON_NAMES: IconName[];
 
-declare global { interface Window { DogEar: { AppShell: typeof AppShell; Container: typeof Container; ScrollArea: typeof ScrollArea; AppBody: typeof AppBody; Wordmark: typeof Wordmark; Icon: typeof Icon; Button: typeof Button; IconButton: typeof IconButton; TextButton: typeof TextButton; MicButton: typeof MicButton; MicPill: typeof MicPill; Fab: typeof Fab; SegmentedControl: typeof SegmentedControl; Tabs: typeof Tabs; Tab: typeof Tab; BottomTabBar: typeof BottomTabBar; AppHeader: typeof AppHeader; AccountButton: typeof AccountButton; Menu: typeof Menu; MenuItem: typeof MenuItem; Chip: typeof Chip; Badge: typeof Badge; Dot: typeof Dot; Field: typeof Field; TextInput: typeof TextInput; Select: typeof Select; TextArea: typeof TextArea; SearchField: typeof SearchField; Honeypot: typeof Honeypot; ErrorText: typeof ErrorText; Eyebrow: typeof Eyebrow; SectionHeader: typeof SectionHeader; EmptyState: typeof EmptyState; AuthCard: typeof AuthCard; Panel: typeof Panel; FeatureTile: typeof FeatureTile; SuccessDisc: typeof SuccessDisc; BookCover: typeof BookCover; BookCard: typeof BookCard; AddBookCard: typeof AddBookCard; RequestRow: typeof RequestRow; WordEntry: typeof WordEntry; WordCard: typeof WordCard; Suggestion: typeof Suggestion; HelperText: typeof HelperText; NoteRow: typeof NoteRow; NoteCard: typeof NoteCard; SelectRow: typeof SelectRow; SwatchRow: typeof SwatchRow; Scrim: typeof Scrim; Drawer: typeof Drawer; DrawerHeader: typeof DrawerHeader; DrawerBody: typeof DrawerBody; Sheet: typeof Sheet; SheetHeader: typeof SheetHeader; Dialog: typeof Dialog; Toast: typeof Toast; Popover: typeof Popover; SyncStatus: typeof SyncStatus; HintBar: typeof HintBar; ActionBanner: typeof ActionBanner; SelectionBar: typeof SelectionBar; GraphCanvas: typeof GraphCanvas; CharacterNode: typeof CharacterNode; NodePill: typeof NodePill; TieLabel: typeof TieLabel; CanvasToolbar: typeof CanvasToolbar; GraphControls: typeof GraphControls; ICON_NAMES: IconName[] } } }
+declare global { interface Window { DogEar: { AppShell: typeof AppShell; Container: typeof Container; ScrollArea: typeof ScrollArea; AppBody: typeof AppBody; Wordmark: typeof Wordmark; Icon: typeof Icon; Button: typeof Button; IconButton: typeof IconButton; TextButton: typeof TextButton; MicButton: typeof MicButton; MicPill: typeof MicPill; Fab: typeof Fab; SegmentedControl: typeof SegmentedControl; Tabs: typeof Tabs; Tab: typeof Tab; BottomTabBar: typeof BottomTabBar; AppHeader: typeof AppHeader; AccountButton: typeof AccountButton; Menu: typeof Menu; MenuItem: typeof MenuItem; Chip: typeof Chip; Badge: typeof Badge; Dot: typeof Dot; Field: typeof Field; TextInput: typeof TextInput; Select: typeof Select; TextArea: typeof TextArea; SearchField: typeof SearchField; Honeypot: typeof Honeypot; ErrorText: typeof ErrorText; Eyebrow: typeof Eyebrow; SectionHeader: typeof SectionHeader; EmptyState: typeof EmptyState; AuthCard: typeof AuthCard; Panel: typeof Panel; FeatureTile: typeof FeatureTile; SuccessDisc: typeof SuccessDisc; BookCover: typeof BookCover; BookCard: typeof BookCard; AddBookCard: typeof AddBookCard; RequestRow: typeof RequestRow; WordEntry: typeof WordEntry; WordCard: typeof WordCard; Suggestion: typeof Suggestion; HelperText: typeof HelperText; NoteRow: typeof NoteRow; NoteCard: typeof NoteCard; SortControl: typeof SortControl; SelectRow: typeof SelectRow; SwatchRow: typeof SwatchRow; Scrim: typeof Scrim; Drawer: typeof Drawer; DrawerHeader: typeof DrawerHeader; DrawerBody: typeof DrawerBody; Sheet: typeof Sheet; SheetHeader: typeof SheetHeader; Dialog: typeof Dialog; Toast: typeof Toast; Popover: typeof Popover; SyncStatus: typeof SyncStatus; HintBar: typeof HintBar; ActionBanner: typeof ActionBanner; SelectionBar: typeof SelectionBar; GraphCanvas: typeof GraphCanvas; CharacterNode: typeof CharacterNode; NodePill: typeof NodePill; TieLabel: typeof TieLabel; CanvasToolbar: typeof CanvasToolbar; GraphControls: typeof GraphControls; ICON_NAMES: IconName[] } } }

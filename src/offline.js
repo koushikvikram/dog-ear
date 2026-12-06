@@ -29,6 +29,8 @@ const upgrade = op => {
 export const queued = () => tx('readonly', s => s.getAll()).then(ops => (ops || []).map(upgrade)).catch(() => [])
 export const enqueue = op => tx('readwrite', s => s.put(op))
 const drop = id => tx('readwrite', s => s.delete(id))
+// Undo of a note saved offline: it never leaves the device.
+export const dequeue = drop
 
 export const isNetworkError = e =>
   !navigator.onLine || /failed to fetch|networkerror|load failed|network request failed/i.test(e?.message || '')

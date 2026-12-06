@@ -1,12 +1,13 @@
-# Trying the notes rename on a local test copy
+# Trying the notes migrations on a local test copy
 
-RFC 0003 asks for PR A's migration to be tried on a test copy before the real project ([Rollout](../../docs/rfcs/0003-notes-instead-of-highlights.md#rollout), step 1). The free plan has no room for a second hosted project, so the test copy is the **local Supabase stack** in Docker: the same Postgres, Auth and Studio, on your machine only.
+RFC 0003 asks for each migration to be tried on a test copy before the real project ([Rollout](../../docs/rfcs/0003-notes-instead-of-highlights.md#rollout), step 1). The free plan has no room for a second hosted project, so the test copy is the **local Supabase stack** in Docker: the same Postgres, Auth and Studio, on your machine only.
 
 | File | What it's for |
 |---|---|
-| `notes_test_copy.sh` | Resets the local database to just before the rename and loads the sample data. Run it before each test. |
+| `notes_test_copy.sh` | Resets the local database to just before the rename and loads the sample data. Run it before each test. With `--after-rename` it also applies the rename, so the database is where the real project is before PR B. |
 | `notes_test_seed.sql` | The sample data: two readers, five books (one deleted), highlights with and without labels and tags, a custom label, character cards, leftover `characters.notes` text, a tie, words and a collection. |
-| `notes_migration_before.sql`, `notes_migration_check.sql` | The checks to run around the migration, here and on the real project. |
+| `notes_migration_before.sql`, `notes_migration_check.sql` | The checks to run around the rename (PR A), here and on the real project. |
+| `notes_features_check.sql` | The check to run after `20261206000000_notes_features.sql` (PR B): notes without a page, `updated_at`, Theory for new books. It needs nothing recorded beforehand. |
 
 ## Setting up
 
@@ -55,7 +56,7 @@ Sign in as `reader-a@example.test` or `reader-b@example.test` with **I have an i
    ```bash
    localsql < supabase/tests/notes_migration_check.sql
    ```
-   The last one should end with `notes rename: all checks passed`. `supabase db push` with no flags applies to the local stack; the real project needs `--remote`.
+   The last one should end with `notes rename: all checks passed`. `supabase db push` with no flags applies to the local stack; the real project needs `--remote`. From PR B on, `db push` here applies the PR B migration as well; the check accepts that (a new book then gets Theory rather than Quote), and `localsql < supabase/tests/notes_features_check.sql` checks the rest.
 5. Start the **new** app (this branch), with the network back online, and sign in as reader A. Check that:
    - Your books shows 7 notes for *The Left Hand of Darkness*, 2 for *Piranesi* and none for *Middlemarch*;
    - the queued note shows with its text and is then sent:
@@ -114,6 +115,41 @@ select 1/0;
 ```
 
 Then run `select to_regclass('public._tx_probe');`. If it's empty, the editor rolled back the whole paste, and it's safe for the migration. If the table is there, drop it with `drop table _tx_probe;`, and don't use the SQL editor for this migration.
+
+### 5. Notes without a page, sorting and dates (PR B)
+
+1. Start from where the real project is now, after the rename:
+   ```bash
+   supabase/tests/notes_test_copy.sh --after-rename
+   ```
+2. Apply the migration and check it:
+   ```bash
+   supabase db push
+   ```
+   ```bash
+   localsql < supabase/tests/notes_features_check.sql
+   ```
+   It should end with `notes features: all checks passed`.
+3. Start the app (this branch) and sign in as reader A. On the desktop and at phone size (375 × 812), check that:
+   - a note saved with no page shows "Saved, no page" with Undo, is stored with an empty page, and is listed as "No page";
+   - Undo takes the note away again and puts its words back in the form;
+   - a note with a page shows "Saved on p. 142" and the page stays in the field; the × clears it;
+   - By date with Newest first / Oldest first is remembered after a reload, separately for each book;
+   - editing a note's words shows "edited" next to its date, and changing only its label doesn't;
+   - "+ Add note about Genly" in Genly's drawer (or sheet) opens the note form with Genly chosen.
+   ```bash
+   echo "select page, body, created_at = updated_at as unedited from notes order by updated_at desc limit 5;" | localsql
+   ```
+
+### 6. The PR B reverse
+
+While any note has no page, the reverse should stop at its first statement and change nothing:
+
+```bash
+localsql --single-transaction < docs/reverse-migrations/20261206000000_notes_features.reverse.sql
+```
+
+Expect `column "page" of relation "notes" contains null values`. To see it go all the way, give every note a page first (`update notes set page = 1 where page is null;`), run it again, and `select column_name from information_schema.columns where table_name = 'notes' and column_name = 'updated_at';` should return nothing. Reset before the next test.
 
 ## Afterwards
 

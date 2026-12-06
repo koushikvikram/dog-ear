@@ -64,12 +64,13 @@ create table note_labels (
 create table notes (
   id uuid primary key default gen_random_uuid(),
   book_id uuid not null references books on delete cascade,
-  page int not null check (page > 0),
+  page int check (page > 0),  -- null = no page: a note about the whole book, a character or a theory
   quote text,
   body text,
   check (coalesce(trim(quote), '') <> '' or coalesce(trim(body), '') <> ''),
   label_id uuid references note_labels on delete set null,  -- null = Unlabelled
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()  -- when the words or the page last changed (see the triggers below)
 );
 
 create table note_characters (
@@ -117,11 +118,27 @@ create function seed_labels() returns trigger
   language plpgsql security definer set search_path = public as $$
 begin
   insert into note_labels (book_id, name, color_index, sort)
-  values (new.id, 'Clue', 0, 0), (new.id, 'Quote', 1, 1), (new.id, 'Question', 2, 2), (new.id, 'Theme', 3, 3);
+  values (new.id, 'Clue', 0, 0), (new.id, 'Theory', 1, 1), (new.id, 'Question', 2, 2), (new.id, 'Theme', 3, 3);
   return new;
 end $$;
 create trigger books_seed_labels after insert on books
   for each row execute function seed_labels();
+
+-- A new note starts with updated_at = created_at, including a note queued offline, whose created_at
+-- the app set hours earlier. An edit sets it to now.
+create function touch_note_updated_at() returns trigger
+  language plpgsql set search_path = public as $$
+begin
+  new.updated_at := case when tg_op = 'INSERT' then new.created_at else now() end;
+  return new;
+end $$;
+create trigger notes_updated_at_on_insert before insert on notes
+  for each row execute function touch_note_updated_at();
+-- Only a change to what the note says counts: not its label, who it's about, or an offline retry of the same row.
+create trigger notes_updated_at_on_edit before update on notes
+  for each row
+  when (old.body is distinct from new.body or old.quote is distinct from new.quote or old.page is distinct from new.page)
+  execute function touch_note_updated_at();
 
 -- A tie may only join two characters of the tie's own book
 create function check_tie_books() returns trigger

@@ -97,8 +97,9 @@ begin
   exception when sqlstate 'RBCK1' then null;
   end;
 
-  if labels is distinct from 'Clue, Quote, Question, Theme' then
-    raise exception 'A new book got the labels [%], not Clue, Quote, Question, Theme.', labels;
+  -- Quote after the rename; Theory once 20261206000000_notes_features.sql has run too (RFC 0003, PR B).
+  if labels is null or labels not in ('Clue, Quote, Question, Theme', 'Clue, Theory, Question, Theme') then
+    raise exception 'A new book got the labels [%], not Clue, Quote (or Theory), Question, Theme.', labels;
   end if;
   if seen_by_a <> 1 then raise exception 'Reader A can''t see their own note.'; end if;
   if lib_notes is distinct from 1 then raise exception 'library_books() counted % notes, not 1.', lib_notes; end if;

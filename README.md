@@ -1,6 +1,6 @@
 # Dog-Ear
 
-A reading helper for physical books. Per book you get a **Lexicon** (words with dictionary lookup), a **Character Graph** (an infinite canvas with your own kinds of ties) and **Notes** (page, thought, optional quote, label, who is in it, with voice dictation). Books can be grouped into **collections**, and a book can be in several.
+A reading helper for physical books. Per book you get a **Lexicon** (words with dictionary lookup), a **Character Graph** (an infinite canvas with your own kinds of ties) and **Notes** (a thought, with a page and a quote if you like, a label and who it is about, with voice dictation). Books can be grouped into **collections**, and a book can be in several.
 
 It is an invite-only static site (React + Vite) on **GitHub Pages**, with **Supabase** as the whole backend: Postgres, Row Level Security, email magic-link sign-in, and one Edge Function for sending invites.
 
@@ -131,6 +131,8 @@ npx supabase db push                                  # applies supabase/migrati
 **Already set up before collections?** Apply `supabase/migrations/20261203000000_collections.sql` the same way. It adds the `collections` and `book_collections` tables and lets Your books group books into collections. Until it is applied, the app simply hides collections.
 
 **Already set up before notes?** Apply `supabase/migrations/20261205000000_notes_rename.sql` the same way, by either route. It renames highlights to notes (the `highlights`, `highlight_labels` and `highlight_characters` tables become `notes`, `note_labels` and `note_characters`) without changing any data. Apply it just before deploying the matching version of the app, then reload the app: until then, a tab still on the old version can't load or save notes. To check it, run `supabase/tests/notes_migration_before.sql` just before it and `supabase/tests/notes_migration_check.sql` right after; the check stops with an error if anything is wrong, and says "all checks passed" if not. If you need to undo it, `docs/reverse-migrations/20261205000000_notes_rename.reverse.sql` renames everything back.
+
+**Already set up before notes without a page?** Apply `supabase/migrations/20261206000000_notes_features.sql` the same way, by either route. It makes a note's page optional, records when a note's words or page were last edited (`notes.updated_at`), and starts new books with a Theory label instead of Quote; existing books keep their labels. The version of the app before it keeps working against it, so you can apply it any time before deploying the matching app. To check it, run `supabase/tests/notes_features_check.sql` right after; it says "all checks passed" if nothing is wrong. If you need to undo it, `docs/reverse-migrations/20261206000000_notes_features.reverse.sql` does, but only while every note still has a page.
 
 Check it worked: **Table Editor** should list `books`, `characters`, `ties`, `tie_types`, `words`, `notes`, `note_labels`, `note_characters`, `collections`, `book_collections`, `dictionary`, `profiles`, `invite_requests`, each with an "RLS enabled" badge. If any table shows RLS disabled, stop and fix that before going further.
 
