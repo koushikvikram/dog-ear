@@ -101,22 +101,25 @@ export function ToastProvider({ children }) {
 /* ---------- voice dictation (Web Speech API) ---------- */
 const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
 
-export function useDictation(onText, onError) {
+// lang: the BCP 47 language to listen for (ta-IN); the browser's own language when not given.
+export function useDictation(onText, onError, lang) {
   const rec = useRef(null)
-  const cb = useRef({ onText, onError }); cb.current = { onText, onError }
+  const cb = useRef({ onText, onError, lang }); cb.current = { onText, onError, lang }
   const [listening, setListening] = useState(false)
   const stop = useCallback(() => { rec.current && rec.current.stop() }, [])
   const start = useCallback(() => {
     const err = m => cb.current.onError && cb.current.onError(m)
     if (!SR) return err('Dictation is not available in this browser. You can type instead.')
     const r = new SR()
-    r.lang = navigator.language || 'en-US'; r.interimResults = false; r.continuous = false
+    r.lang = cb.current.lang || navigator.language || 'en-US'; r.interimResults = false; r.continuous = false
     r.onresult = e => { const t = Array.from(e.results).map(x => x[0].transcript).join(' ').trim(); t && cb.current.onText(t) }
     r.onerror = e => {
       err(e.error === 'not-allowed' || e.error === 'service-not-allowed'
         ? 'Microphone access is blocked. Allow it in your browser settings and try again.'
         : e.error === 'no-speech' ? 'Could not hear you. Try again or type.'
-          : e.error === 'network' ? 'Dictation needs a connection. You can type instead.' : 'Dictation could not start. You can type instead.')
+          : e.error === 'network' ? 'Dictation needs a connection. You can type instead.'
+            : e.error === 'language-not-supported' ? 'This browser cannot dictate in that language. You can type instead.'
+              : 'Dictation could not start. You can type instead.')
     }
     r.onend = () => { setListening(false); rec.current = null }
     rec.current = r; setListening(true)
