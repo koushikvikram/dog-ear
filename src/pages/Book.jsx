@@ -7,6 +7,7 @@ import {
 import { go, useToast, useToastPlacement } from '../util.jsx'
 import { flush, queued } from '../offline.js'
 import { usePlatform } from '../ui/usePlatform.js'
+import { LanguageMenu, Suggestions, useTyping } from '../lang/LangInput.jsx'
 import { FormOverlay } from '../ui/overlays.jsx'
 import { coverColor } from '../ui/palette.js'
 import { useBookData } from './useBookData.js'
@@ -56,7 +57,7 @@ export default function Book({ bookId }) {
 
   if (m) return (
     <AppShell platform="mobile">
-      <AppHeader title={d.book?.title || 'Book'} backHref="#/" backLabel="Back to Your books" trailing={ready ? sync : null} />
+      <AppHeader title={d.book?.title || 'Book'} backHref="#/" backLabel="Back to Your books" trailing={<><LanguageMenu platform="mobile" />{ready ? sync : null}</>} />
       <AppBody>{body || <Section key={bookId} d={d} platform="mobile" header={() => null} onQueued={refreshQueue} />}</AppBody>
       <BottomTabBar items={[
         { label: 'Notes', icon: 'note-tab', selected: tab === 'notes', onClick: () => setTab('notes') },
@@ -92,6 +93,8 @@ export default function Book({ bookId }) {
       <Container style={{ padding: '36px 40px 56px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <Button variant="subtle" href="#/" aria-label="Back to Your books"><Icon name="back" size={16} />Your books</Button>
+          <span style={{ flex: 1 }} />
+          <LanguageMenu platform="desktop" />
           {ready && (
             <Button variant="subtle" onClick={() => setSwitcher(true)} aria-label={'Switch book, current: ' + d.book.title}>
               <span style={{ maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.book.title}</span>
@@ -110,6 +113,7 @@ export default function Book({ bookId }) {
 function BookSwitcher({ current, onClose }) {
   const [books, setBooks] = useState(null), [err, setErr] = useState('')
   const [title, setTitle] = useState(''), [copy, setCopy] = useState(''), [busy, setBusy] = useState(false)
+  const titleIn = useTyping(v => { setTitle(v); setErr('') })
   useEffect(() => {
     supabase.rpc('library_books').then(({ data, error }) => error ? setErr('Could not load your books. Try again in a moment.') : setBooks(data),
       () => setErr('You are offline. Your other books will show here when you are back online.'))
@@ -117,7 +121,7 @@ function BookSwitcher({ current, onClose }) {
   const open = id => { onClose(); if (id !== current) go('/book/' + id) }
   async function create(e) {
     e.preventDefault()
-    const t = title.trim()
+    const t = titleIn.finish(title).trim()
     if (!t) return setErr('Give the book a title.')
     setBusy(true); setErr('')
     const { data, error } = await supabase.rpc('create_book', { p_title: t, p_copy_from: copy || null, p_color: coverColor((books || []).length) })
@@ -140,7 +144,8 @@ function BookSwitcher({ current, onClose }) {
       <Panel>
         <form onSubmit={create} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Eyebrow>New book</Eyebrow>
-          <Field label="Title"><TextInput value={title} maxLength={200} placeholder="Book title" onChange={e => { setTitle(e.target.value); setErr('') }} /></Field>
+          <Field label="Title"><TextInput value={title} maxLength={200} placeholder="Book title" {...titleIn.props} /></Field>
+          <Suggestions input={titleIn} platform="desktop" />
           {books && books.length > 0 && (
             <Field label="Tie types">
               <Select value={copy} onChange={e => setCopy(e.target.value)}>

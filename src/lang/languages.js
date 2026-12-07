@@ -11,8 +11,8 @@ export const LANGUAGES = [
 const byId = id => LANGUAGES.find(l => l.id === id) || LANGUAGES[0]
 export const speechLang = lang => lang.speech || (navigator.language?.startsWith('en') ? navigator.language : 'en-US')
 
-/* The language notes are written in, remembered on this device and shared by every note field: switching in the
-   note drawer switches quick capture too. */
+/* The language everything is written in, remembered on this device and shared by every text field: the switch in
+   the top bar (LanguageMenu) changes it for all of them at once. */
 const KEY = 'dogear.writeLang'
 let current = (() => { try { return byId(localStorage.getItem(KEY)).id } catch { return 'en' } })()
 const listeners = new Set()
@@ -26,4 +26,5 @@ export function useWritingLang() {
   useEffect(() => { listeners.add(setId); setId(current); return () => listeners.delete(setId) }, [])
   return [byId(id), setCurrent]
 }
+export const currentLang = () => byId(current)
 export const nextLang = lang => LANGUAGES[(LANGUAGES.indexOf(lang) + 1) % LANGUAGES.length].id

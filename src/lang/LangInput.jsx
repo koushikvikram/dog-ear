@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Chip, Eyebrow } from '../design-system/index.js'
-import { LANGUAGES, nextLang } from './languages.js'
+import { Chip, Icon, Menu, MenuItem, SwatchRow } from '../design-system/index.js'
+import { useDismiss } from '../ui/overlays.jsx'
+import { useToast } from '../util.jsx'
+import { LANGUAGES, currentLang, nextLang, useWritingLang } from './languages.js'
 import { cached, suggest } from './transliterate.js'
 import { looksBroken, repairBroken } from './tamilPdf.js'
 
@@ -14,20 +16,43 @@ function locate(x, word, start) {
   return best
 }
 
+/* Whether a mouse button or finger is down. Leaving a field by clicking a button takes the highlighted word, and
+   the candidates under the field go away: if they went at once, the button would move out from under the pointer
+   before the click lands, and the click would be lost. So they stay until the pointer comes up. */
+let pointerDown = false
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => { pointerDown = true }, true)
+  window.addEventListener('pointerup', () => setTimeout(() => { pointerDown = false }, 0), true)
+  window.addEventListener('pointercancel', () => { pointerDown = false }, true)
+}
+const afterPointer = f => {
+  if (!pointerDown) return f()
+  const up = () => { window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true); setTimeout(f, 0) }
+  window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true)
+}
+
 const muted = { fontSize: 13, lineHeight: 1.5, color: 'var(--text-muted)' }
 const row = { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }
 
-/* Everything a note field needs to take words in another language. Spread `props` on the textarea and render
-   <Suggestions input={…}/> under it.
+/* Everything a text field needs to take words in another language. Spread `props` on the input or textarea and
+   render <Suggestions input={…}/> under it. Most fields want useTyping below, which follows the writing language
+   chosen in the top bar.
      - Writing in a language with transliteration, English letters become that script a word at a time:
        while a word is typed its candidates show under the field; space, punctuation or Enter takes the
        highlighted one (↓ ↑ move it, Esc keeps the letters, a tap takes any). Letters typed in the script itself
        are left alone.
      - Pasting Tamil that a PDF scrambled (tamilPdf.js) puts it right, with Undo in a toast.
      - Enter while a keyboard is still composing a letter belongs to the keyboard (onKeyDown returns true).
-     - Ctrl+G switches the writing language.
+   A field with keys of its own calls props.onKeyDown first and stops when it returns true. A field that saves on
+   blur or Enter saves finish(value): the value with the word being typed already converted.
    setValue must take a value or an updater function, like a useState setter. */
-export function useLangInput({ lang, setLang, setValue, toast }) {
+export function useTyping(setValue) {
+  const [lang] = useWritingLang()
+  const toast = useToast()
+  return useLangInput({ lang, setValue, toast })
+}
+
+export function useLangInput({ lang, setValue, toast }) {
   const el = useRef(null), caretTo = useRef(null), prev = useRef(''), skip = useRef(null), req = useRef(null)
   const [cur, setCur] = useState(null)   // the English word at the caret: { word, start, list, hot, error }
   const tr = lang.transliterate ? lang : null
@@ -105,7 +130,6 @@ export function useLangInput({ lang, setLang, setValue, toast }) {
   const onKeyDown = e => {
     el.current = e.target
     if (e.nativeEvent.isComposing || e.keyCode === 229) return true
-    if (setLang && e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'g' || e.key === 'G')) { e.preventDefault(); setLang(nextLang(lang)); return true }
     if (!cur) return false
     const n = cur.list?.length || 0
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n > 1) {
@@ -138,16 +162,49 @@ export function useLangInput({ lang, setLang, setValue, toast }) {
   }
 
   // Leaving the field takes the highlighted word, as a space would.
-  const onBlur = () => { if (cur?.list?.length) choose(cur.hot); else setCur(null) }
+  const onBlur = () => {
+    const c = cur
+    if (!c) return
+    // Candidates still on their way: the first one replaces the word when it comes.
+    if (!c.error) take(c.word, c.start, c.list, c.hot)
+    afterPointer(() => setCur(x => (x === c ? null : x)))
+  }
+
+  // The value as it will read once the word being typed is converted, for a field that saves now.
+  const finish = v => {
+    const c = cur, w = c?.list?.[c.hot]
+    if (!w) return v
+    const at = locate(v, c.word, c.start)
+    return at < 0 ? v : v.slice(0, at) + w + v.slice(at + c.word.length)
+  }
 
   const props = { onChange, onKeyDown, onPaste, onBlur, lang: lang.id }
   // English letters typed for Tamil are not English words: keep phone keyboards from correcting or capitalising them.
   if (tr) Object.assign(props, { autoCorrect: 'off', autoCapitalize: 'none', autoComplete: 'off', spellCheck: false })
-  return { props, cur, choose, lang }
+  // Forget the word being typed, for a field emptied by code (after adding what was searched for).
+  const clear = () => { setCur(null); skip.current = null }
+  return { props, cur, choose, finish, clear, lang }
+}
+
+/** A field's own key handler, run after the typing keys: f runs only when typing did not take the key. */
+export const keysAfter = (input, f) => e => { if (!input.props.onKeyDown(e) && f) f(e) }
+
+/* SwatchRow (a label, collection or tie type you can rename) keeps its input to itself, so typing listens around
+   it: keys, paste and leaving bubble up from the input to this wrapper. `onValue` gets the new name. */
+export function TypedSwatchRow({ value, onValue, platform, ...rest }) {
+  const latest = useRef(value); latest.current = value
+  const t = useTyping(v => onValue(typeof v === 'function' ? v(latest.current) : v))
+  const on = f => e => { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) f(e) }
+  return (
+    <div style={{ display: 'contents' }} onKeyDown={on(t.props.onKeyDown)} onPaste={on(t.props.onPaste)} onBlur={on(t.props.onBlur)}>
+      <SwatchRow platform={platform} name={value} onRename={t.props.onChange} {...rest} />
+      <Suggestions input={t} platform={platform} style={{ padding: '6px 0' }} />
+    </div>
+  )
 }
 
 /** Candidates for the word being typed, under its field. Nothing while no word is being typed. */
-export function Suggestions({ input, platform, style }) {
+export function Suggestions({ input, platform, style, keys = true }) {
   const { cur, choose, lang } = input
   if (!cur) return null
   const m = platform === 'mobile'
@@ -163,28 +220,61 @@ export function Suggestions({ input, platform, style }) {
             lang={lang.id} onMouseDown={e => e.preventDefault()} onClick={() => choose(i)}>{w}</Chip>
         ))}
       </div>
-      {!m && <span style={muted}>Space takes the highlighted word; ↓ for the next, Esc keeps “{cur.word}”.</span>}
+      {!m && keys && <span style={muted}>Space takes the highlighted word; ↓ for the next, Esc keeps “{cur.word}”.</span>}
     </>
   )
   return <div aria-live="polite" style={{ ...row, gap: 8, ...style }}>{body}</div>
 }
 
-/** The writing-language choice for note fields, with a line on how typing works in the chosen language. */
-export function WriteIn({ lang, setLang, platform, style, hint = true }) {
+/* The writing language, in the top bar of every screen: a button naming it and a menu of the others. Every text
+   field follows it (useTyping). Ctrl+G switches it from anywhere; switching to a language typed in English
+   letters says how, once per switch. */
+export function LanguageMenu({ platform }) {
+  const [lang, setLang] = useWritingLang()
+  const [open, setOpen] = useState(false)
+  const ref = useRef()
+  const toast = useToast()
   const m = platform === 'mobile'
+  useDismiss(ref, open, () => setOpen(false))
+  const pick = id => {
+    setOpen(false)
+    if (id === lang.id) return
+    setLang(id)
+    const l = LANGUAGES.find(x => x.id === id)
+    toast(l.transliterate
+      ? 'Writing in ' + l.name + '. Type it in English letters, like ' + l.example + ', and each word turns into ' + l.name + (m ? '.' : '. Ctrl+G switches back.')
+      : 'Writing in ' + l.label + '.')
+  }
+  const pickRef = useRef(pick); pickRef.current = pick
+  useEffect(() => {
+    const onKey = e => {
+      if (!e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'g' && e.key !== 'G') || e.isComposing) return
+      e.preventDefault()
+      pickRef.current(nextLang(currentLang()))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])  // eslint-disable-line
   return (
-    <div style={style}>
-      <div role="radiogroup" aria-label="Write notes in" style={{ ...row, gap: m ? 6 : 8 }}>
-        {m ? <span style={{ fontSize: 12, color: 'var(--text-muted)', marginRight: 4 }}>Write in</span> : <Eyebrow as="span" style={{ marginRight: 4 }}>Write in</Eyebrow>}
-        {LANGUAGES.map(l => (
-          <Chip key={l.id} size={m ? 'touch' : 'md'} role="radio" aria-pressed={undefined} aria-checked={l.id === lang.id} selected={l.id === lang.id}
-            lang={l.id} onClick={() => setLang(l.id)}>{l.label}</Chip>
-        ))}
-      </div>
-      {hint && lang.transliterate && (
-        <div style={{ ...muted, marginTop: 6 }}>
-          Type {lang.name} in English letters, like {lang.example}. Google converts each word as you type{m ? '.' : ', and dictation listens for ' + lang.name + '. Ctrl+G switches back.'}
-        </div>
+    <div ref={ref} style={{ position: 'relative', flex: 'none' }}>
+      <button type="button" className="de-acct" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}
+        aria-label={'Writing in ' + (lang.name || lang.label) + '. Change the writing language'} style={m ? { padding: '0 10px', gap: 6 } : null}>
+        <span lang={lang.id}>{m && lang.id === 'en' ? 'EN' : lang.label}</span><Icon name="chevron-down" size={12} />
+      </button>
+      {open && (
+        <Menu header="Write in">
+          {LANGUAGES.map(l => (
+            <MenuItem key={l.id} role="menuitemradio" aria-checked={l.id === lang.id} onClick={() => pick(l.id)} style={{ gap: 10 }}>
+              <span lang={l.id} style={{ flex: 1 }}>{l.label}{l.name && <span style={{ color: 'var(--text-muted)' }}> · {l.name}</span>}</span>
+              {l.id === lang.id && <Icon name="check" size={16} />}
+            </MenuItem>
+          ))}
+          {lang.transliterate && (
+            <div style={{ ...muted, fontSize: 12, padding: '8px 12px 6px', borderTop: '1px solid var(--divider)', marginTop: 4, maxWidth: 240 }}>
+              Type {lang.name} in English letters, like {lang.example}. Google converts each word as you type{m ? '.' : '. Ctrl+G switches language.'}
+            </div>
+          )}
+        </Menu>
       )}
     </div>
   )
