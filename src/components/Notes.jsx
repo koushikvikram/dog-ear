@@ -7,7 +7,7 @@ import { editedDate, firstName, joinText, noteDate, useDictation, useToast } fro
 import { FormOverlay } from '../ui/overlays.jsx'
 import { LABEL_COLORS, UNLABELLED, labelColor } from '../ui/palette.js'
 import { speechLang, useWritingLang } from '../lang/languages.js'
-import { Suggestions, WriteIn, useLangInput } from '../lang/LangInput.jsx'
+import { Suggestions, TypedSwatchRow, useLangInput, useTyping } from '../lang/LangInput.jsx'
 
 const digits = v => v.replace(/\D/g, '')
 const chipRow = { display: 'flex', flexWrap: 'wrap', gap: 6 }
@@ -73,9 +73,9 @@ export default function Notes({ d, platform, header, onQueued }) {
   const [labelsOpen, setLabelsOpen] = useState(false)
   const [nameTip, setNameTip] = useState(NAME_TIP.read), [pageTip, setPageTip] = useState(PAGE_TIP.read)
   const [sort, setSort] = useNoteSort(d.book.id, platform)
-  const [lang, setLang] = useWritingLang()
-  const bodyIn = useLangInput({ lang, setLang, toast, setValue: v => { setBody(v); setMsg('') } })
-  const quoteIn = useLangInput({ lang, setLang, toast, setValue: v => { setQuote(v); setMsg('') } })
+  const [lang] = useWritingLang()
+  const bodyIn = useLangInput({ lang, toast, setValue: v => { setBody(v); setMsg('') } })
+  const quoteIn = useLangInput({ lang, toast, setValue: v => { setQuote(v); setMsg('') } })
   const dict = useDictation(t => { setBody(b => joinText(b, t)); setMsg('') }, setMsg, speechLang(lang))
 
   useEffect(() => { if (labelId && !d.labels.some(l => l.id === labelId)) setLabelId('') }, [d.labels, labelId])
@@ -150,9 +150,7 @@ export default function Notes({ d, platform, header, onQueued }) {
       <div style={{ display: 'flex', gap: m ? 18 : 20, flexWrap: 'wrap', alignItems: 'center', marginTop: -4 }}>
         <TextButton onClick={() => { setShowQ(!showQ); if (showQ) setQuote('') }} aria-expanded={showQ}>{showQ ? 'Remove quote' : '+ Add quote'}</TextButton>
         {d.characters.length > 0 && <TextButton onClick={() => setShowM(!showM)} aria-expanded={showM}>{mentionToggle}</TextButton>}
-        {!m && <WriteIn lang={lang} setLang={setLang} platform={platform} hint={false} style={{ marginLeft: 'auto' }} />}
       </div>
-      {m && <WriteIn lang={lang} setLang={setLang} platform={platform} />}
       {showQ && (
         <Field platform={platform} label="Quote from the page">
           <TextArea size={m ? 'lg' : 'md'} className="app-quote" placeholder="The exact words, if you want them" value={quote} {...quoteIn.props}
@@ -180,7 +178,7 @@ export default function Notes({ d, platform, header, onQueued }) {
       {!m && (
         <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
           Leave the page empty for a note about the whole book. Press Enter to save, or Shift+Enter for a new line.
-          {lang.transliterate && <> To write {lang.name}, type it in English letters, like {lang.example}: Google converts each word as you type, and dictation listens for {lang.name}. Ctrl+G switches language.</>}
+          {lang.transliterate && <> To write {lang.name}, type it in English letters, like {lang.example}: Google converts each word as you type, and dictation listens for {lang.name}. Ctrl+G or the language button at the top switches language.</>}
         </div>
       )}
     </Panel>
@@ -253,9 +251,9 @@ export function NoteForm({ d, platform, n, draft, onClose, onSaved }) {
   const put = p => { setF(x => ({ ...x, ...p })); setErr('') }
   const field = k => v => { setF(x => ({ ...x, [k]: typeof v === 'function' ? v(x[k]) : v })); setErr('') }
   const toast = useToast()
-  const [lang, setLang] = useWritingLang()
-  const bodyIn = useLangInput({ lang, setLang, toast, setValue: field('body') })
-  const quoteIn = useLangInput({ lang, setLang, toast, setValue: field('quote') })
+  const [lang] = useWritingLang()
+  const bodyIn = useLangInput({ lang, toast, setValue: field('body') })
+  const quoteIn = useLangInput({ lang, toast, setValue: field('quote') })
   const qDict = useDictation(t => setF(x => ({ ...x, quote: joinText(x.quote, t) })), setErr, speechLang(lang))
   const nDict = useDictation(t => setF(x => ({ ...x, body: joinText(x.body, t) })), setErr, speechLang(lang))
 
@@ -293,7 +291,6 @@ export function NoteForm({ d, platform, n, draft, onClose, onSaved }) {
         </Field>
         <div style={{ flex: 1, minWidth: 0 }}><div style={cap}>Label</div><div style={chipRow}>{labels}</div></div>
       </div>
-      <WriteIn lang={lang} setLang={setLang} platform="mobile" />
       <Field platform="mobile" label="Your thought"><TextArea size="lg" style={{ minHeight: 72 }} placeholder="What are you thinking?" value={f.body} {...bodyIn.props} /></Field>
       <Suggestions input={bodyIn} platform="mobile" />
       <Field platform="mobile" label="Quote from the page"><TextArea size="lg" className="app-quote" style={{ minHeight: 72 }} value={f.quote} {...quoteIn.props} /></Field>
@@ -319,7 +316,6 @@ export function NoteForm({ d, platform, n, draft, onClose, onSaved }) {
       <Field label="Page (optional)">
         {pageInput({ pageNumber: true, style: { width: 110 } })}
       </Field>
-      <WriteIn lang={lang} setLang={setLang} platform="desktop" />
       <div className="de-field">
         {micRow('Your note', nDict)}
         <TextInput as="textarea" rows={3} aria-label="Your note" value={f.body} placeholder="What are you thinking?" {...bodyIn.props}
@@ -369,26 +365,30 @@ function LabelsOverlay({ d, platform, onClose }) {
   const m = platform === 'mobile'
   const [name, setName] = useState(''), [err, setErr] = useState('')
   const names = useDraftNames(d.labels, d.updateLabel, 'You already have a label with that name.')
+  const nameIn = useTyping(v => { setName(v); setErr('') })
   async function add(e) {
     e && e.preventDefault()
-    const n = name.trim()
+    const n = nameIn.finish(name).trim()
     if (!n) return setErr('Give the label a name.')
     if (d.labels.some(l => l.name.toLowerCase() === n.toLowerCase())) return setErr('You already have a label with that name.')
     const e2 = await d.addLabel(n); e2 ? setErr(e2) : (setName(''), setErr(''))
   }
   const count = l => d.notes.filter(n => n.label_id === l.id).length
   const rows = d.labels.map(l => (
-    <SwatchRow key={l.id} platform={platform} color={labelColor(l.color_index)} name={names.nameOf(l)} count={m ? undefined : count(l)}
+    <TypedSwatchRow key={l.id} platform={platform} color={labelColor(l.color_index)} value={names.nameOf(l)} count={m ? undefined : count(l)}
       onCycle={() => d.updateLabel(l.id, { color_index: (l.color_index + 1) % LABEL_COLORS.length })}
-      onRename={e => names.rename(l, e.target.value)} onRemove={() => d.removeLabel(l)}
+      onValue={v => names.rename(l, v)} onRemove={() => d.removeLabel(l)}
       inputLabel="Label name" removeLabel={'Delete label ' + l.name} />
   ))
   const adder = (
+    <>
     <form onSubmit={add} style={{ display: 'flex', gap: 8 }}>
       <TextInput ground={m ? 'page' : 'card'} size={m ? 'lg' : 'md'} style={{ flex: 1, minWidth: 0 }} placeholder={m ? 'New label' : 'New label, for example Foreshadowing'}
-        aria-label="New label name" value={name} maxLength={40} onChange={e => { setName(e.target.value); setErr('') }} />
+        aria-label="New label name" value={name} maxLength={40} {...nameIn.props} />
       <Button type="submit">Add</Button>
     </form>
+    <Suggestions input={nameIn} platform={platform} />
+    </>
   )
   const error = (err || names.err) && <ErrorText>{err || names.err}</ErrorText>
   if (m) return (

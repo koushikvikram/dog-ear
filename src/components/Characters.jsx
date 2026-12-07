@@ -5,8 +5,9 @@ import {
   GraphControls, HintBar, Icon, IconButton, NodePill, NoteRow, Panel, Popover, SectionHeader, Select, SelectionBar, SwatchRow, Tab,
   TextButton, TextInput, TieLabel,
 } from '../design-system/index.js'
-import { editedDate, firstName as first, noteDate, useToast } from '../util.jsx'
+import { editedDate, firstName as first, initialOf, noteDate, useToast } from '../util.jsx'
 import { FormOverlay } from '../ui/overlays.jsx'
+import { Suggestions, TypedSwatchRow, keysAfter, useTyping } from '../lang/LangInput.jsx'
 import { TIE_COLORS, TIE_UNTYPED, UNLABELLED, avatarColor, labelColor, tieColor } from '../ui/palette.js'
 import { NoteForm, NoteSort, sortNotes, useDraftNames, useNoteSort } from './Notes.jsx'
 import { DESK, PHONE, arrow, autoArrange, clip, deskEdges, fitView, phoneEdge, typeStyle } from './graph.js'
@@ -122,7 +123,8 @@ function useSaved(value, save) {
   const [v, setV] = useState(value ?? '')
   const ref = useRef({ v, value, save }); ref.current = { v, value: value ?? '', save }
   useEffect(() => setV(value ?? ''), [value])
-  const commit = () => { const r = ref.current; if (r.v !== r.value) r.save(r.v) }
+  // commit(v) saves v instead of what was typed: the text with the word being typed already converted.
+  const commit = v => { const r = ref.current, x = typeof v === 'string' ? v : r.v; if (x !== r.value) r.save(x) }
   useEffect(() => () => commit(), [])  // eslint-disable-line
   return [v, setV, commit]
 }
@@ -255,10 +257,11 @@ function TypesManager({ d, platform, hidden, setHidden, bookId }) {
   const toast = useToast()
   const [name, setName] = useState(''), [err, setErr] = useState(''), [from, setFrom] = useState('')
   const names = useDraftNames(d.tieTypes, d.updateTieType, 'This book already has that tie type.')
+  const nameIn = useTyping(v => { setName(v); setErr('') })
   const others = useOtherBooks(bookId, true)
   async function add(e) {
     e && e.preventDefault()
-    const n = name.trim()
+    const n = nameIn.finish(name).trim()
     if (!n) return setErr('Give the tie type a name.')
     if (d.tieTypes.some(t => t.name.toLowerCase() === n.toLowerCase())) return setErr('This book already has that tie type.')
     const e2 = await d.addTieType(n); e2 ? setErr(e2) : (setName(''), setErr(''))
@@ -274,9 +277,9 @@ function TypesManager({ d, platform, hidden, setHidden, bookId }) {
   const rows = d.tieTypes.map(t => {
     const on = !hidden.includes(t.id)
     return (
-      <SwatchRow key={t.id} platform={platform} swatchSize={m ? 20 : 22} color={tieColor(t.color_index)} name={names.nameOf(t)} count={count(t)}
+      <TypedSwatchRow key={t.id} platform={platform} swatchSize={m ? 20 : 22} color={tieColor(t.color_index)} value={names.nameOf(t)} count={count(t)}
         onCycle={() => d.updateTieType(t.id, { color_index: (t.color_index + 1) % TIE_COLORS.length })}
-        onRename={e => names.rename(t, e.target.value)} onRemove={() => d.removeTieType(t)}
+        onValue={v => names.rename(t, v)} onRemove={() => d.removeTieType(t)}
         inputLabel="Tie type name" removeLabel={'Delete type ' + t.name}
         leading={m ? (
           <button type="button" className="de-ib" aria-label={(on ? 'Shown' : 'Hidden') + ': ' + t.name + '. Press to toggle'} aria-pressed={on}
@@ -296,9 +299,10 @@ function TypesManager({ d, platform, hidden, setHidden, bookId }) {
       <div style={m ? { display: 'contents' } : null}>{rows}</div>
       <form onSubmit={add} style={{ display: 'flex', gap: 8 }}>
         <TextInput ground={m ? 'page' : 'card'} size={m ? 'lg' : 'md'} style={{ flex: 1, minWidth: 0 }} placeholder="New type, for example Pawnbroker"
-          aria-label="New tie type name" value={name} maxLength={60} onChange={e => { setName(e.target.value); setErr('') }} />
+          aria-label="New tie type name" value={name} maxLength={60} {...nameIn.props} />
         <Button type="submit">Add</Button>
       </form>
+      <Suggestions input={nameIn} platform={platform} />
       {(err || names.err) && <ErrorText>{err || names.err}</ErrorText>}
       {others.length > 0 && (
         <div style={{ borderTop: '1px solid var(--divider)', paddingTop: m ? 10 : 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -444,7 +448,7 @@ function DeskGraph({ d, header, onQueued }) {
                 onClick={() => { closePop(); setSelTie(e.id); setDrawer(null); setPop({ mode: 'tie', isNew: false }) }}>{e.label}</TieLabel>
             ))}
             {d.characters.map((c, i) => (
-              <CharacterNode key={c.id} x={c.x} y={c.y} name={c.name} first={first(c)} job={c.profession || ''} initial={first(c).charAt(0).toUpperCase()}
+              <CharacterNode key={c.id} x={c.x} y={c.y} name={c.name} first={first(c)} job={c.profession || ''} initial={initialOf(first(c))}
                 avatar={avatarColor(i)} ring={c.id === tgt ? 'var(--on-avatar)' : c.id === sel ? 'var(--accent)' : 'var(--border-strong)'}
                 opacity={!sel || nb.has(c.id) ? 1 : 0.3}
                 nodeProps={{ 'data-node': c.id, onClick: e => { if (e.detail === 0) { setSel(c.id); setSelTie(null); setDrawer('char') } }, onDoubleClick: () => setDrawer('char') }}
@@ -497,6 +501,7 @@ function DeskGraph({ d, header, onQueued }) {
 function TiePanel({ d, tie, byId, isNew, onPickType, onDone, onCancel, onRemove, onMerged }) {
   const A = byId[tie.from_character_id], B = byId[tie.to_character_id]
   const [label, setLabel, commit] = useSaved(tie.label, v => d.updateTie(tie.id, { label: v.trim() }))
+  const labelIn = useTyping(setLabel)
   const used = [...new Set(d.ties.filter(t => t.id !== tie.id && t.label).map(t => t.label))].slice(0, 8)
   const types = d.tieTypes.map(t => ({ id: t.id, name: t.name, color: tieColor(t.color_index) })).concat([{ id: null, name: 'Untyped', color: TIE_UNTYPED.color }])
   const done = () => { commit(); onDone() }
@@ -511,9 +516,11 @@ function TiePanel({ d, tie, byId, isNew, onPickType, onDone, onCancel, onRemove,
       <Direction both={both} onChange={v => d.updateTie(tie.id, { both_ways: v })} />
       {twin && <MergeOffer key={twin.id} twin={twin} byId={byId} mine={label} platform="desktop" onMerge={l => { d.mergeTies(tie, twin, l); setLabel(l); onMerged() }} />}
       <Field label={tieWords(A, B, both)}>
-        <TextInput value={label} maxLength={80} placeholder={both ? 'For example, rivals' : 'For example, mentor of'} autoFocus onChange={e => setLabel(e.target.value)} onBlur={commit}
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); done() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel() } }} />
+        <TextInput value={label} maxLength={80} placeholder={both ? 'For example, rivals' : 'For example, mentor of'} autoFocus {...labelIn.props}
+          onBlur={e => { labelIn.props.onBlur(e); commit(labelIn.finish(label)) }}
+          onKeyDown={keysAfter(labelIn, e => { if (e.key === 'Enter') { e.preventDefault(); done() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel() } })} />
       </Field>
+      <Suggestions input={labelIn} platform="desktop" style={{ marginTop: -6 }} />
       {used.length > 0 && (
         <div style={chipRow}>
           {used.map(l => <Chip key={l} aria-pressed={undefined} onClick={() => { setLabel(l); d.updateTie(tie.id, { label: l }) }} style={{ minHeight: 32, padding: '0 12px' }}>{l}</Chip>)}
@@ -536,20 +543,23 @@ function TiePanel({ d, tie, byId, isNew, onPickType, onDone, onCancel, onRemove,
 
 function AddCharDrawer({ d, at, onClose, onAdded }) {
   const [name, setName] = useState(''), [job, setJob] = useState(''), [err, setErr] = useState('')
+  const nameIn = useTyping(v => { setName(v); setErr('') }), jobIn = useTyping(setJob)
   async function add(e) {
     e.preventDefault()
-    const n = name.trim()
+    const n = nameIn.finish(name).trim()
     if (!n) return setErr('Add a name for this character.')
     if (d.characters.some(c => c.name.toLowerCase() === n.toLowerCase())) return setErr('You already have a character called ' + n + '.')
-    const r = await d.addCharacter({ name: n, profession: job.trim() || null }, at())
+    const r = await d.addCharacter({ name: n, profession: jobIn.finish(job).trim() || null }, at())
     r.err ? setErr(r.err) : onAdded(r.id)
   }
   return (
     <FormOverlay title={'Add to ' + d.book.title} onClose={onClose}>
       <form onSubmit={add} noValidate style={{ display: 'contents' }}>
-        <Field label="Name"><TextInput value={name} maxLength={120} invalid={!!err} placeholder="For example, Ines Calloway" onChange={e => { setName(e.target.value); setErr('') }} /></Field>
+        <Field label="Name"><TextInput value={name} maxLength={120} invalid={!!err} placeholder="For example, Ines Calloway" {...nameIn.props} /></Field>
+        <Suggestions input={nameIn} platform="desktop" />
         {err && <ErrorText>{err}</ErrorText>}
-        <Field label="Role or job"><TextInput value={job} placeholder="Optional" onChange={e => setJob(e.target.value)} /></Field>
+        <Field label="Role or job"><TextInput value={job} placeholder="Optional" {...jobIn.props} /></Field>
+        <Suggestions input={jobIn} platform="desktop" />
         <Button type="submit">Add character</Button>
       </form>
     </FormOverlay>
@@ -562,6 +572,7 @@ function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, 
   const [job, setJob, commitJob] = useSaved(c.profession, v => save('profession')(v.trim() || null))
   const [pg, setPg, commitPg] = useSaved(c.first_page ? String(c.first_page) : '', v => save('first_page')(v ? Number(v) : null))
   const [aka, setAka] = useState(''), [to, setTo] = useState(''), [renaming, setRenaming] = useState(false)
+  const nmIn = useTyping(setNm), jobIn = useTyping(setJob), akaIn = useTyping(v => { setAka(v); setAkaErr('') })
   const [adding, setAdding] = useState(false), [tieErr, setTieErr] = useState('')
   const canTie = d.characters.length > 1
   const closeAdd = () => { setAdding(false); setTo(''); setTieErr('') }
@@ -572,7 +583,7 @@ function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, 
   // Enter adds the name and keeps the field open for the next one; Enter on an empty field is done.
   const addAka = e => {
     e.preventDefault()
-    const v = aka.trim()
+    const v = akaIn.finish(aka).trim()
     if (!v) return closeAka()
     const same = [c.name, ...aliases].find(x => x.toLowerCase() === v.toLowerCase())
     if (same) return setAkaErr(first(c) + ' already goes by ' + same + '.')
@@ -586,8 +597,10 @@ function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, 
   return (
     <FormOverlay title="Character" onClose={onClose} focus={false} label={c.name}>
       {renaming
-        ? <Field label="Name"><TextInput value={nm} autoFocus maxLength={120} onChange={e => setNm(e.target.value)} onBlur={() => { commitName(); setRenaming(false) }}
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} /></Field>
+        ? <div><Field label="Name"><TextInput value={nm} autoFocus maxLength={120} {...nmIn.props}
+          onBlur={e => { nmIn.props.onBlur(e); commitName(nmIn.finish(nm)); setRenaming(false) }}
+          onKeyDown={keysAfter(nmIn, e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } })} /></Field>
+          <Suggestions input={nmIn} platform="desktop" style={{ marginTop: 8 }} /></div>
         : <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
           <h2 className="desktop-drawer-title" style={{ margin: 0, letterSpacing: '-0.02em' }}>{c.name}</h2>
           <Button variant="subtle" size="sm" onClick={() => setRenaming(true)}>Rename</Button>
@@ -606,17 +619,19 @@ function CharDrawer({ d, c, byId, typesById, onClose, onOpenTie, onJump, onTie, 
           <form onSubmit={addAka} style={{ display: 'flex', gap: 8, marginTop: 8 }}
             onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget) && !aka.trim()) closeAka() }}>
             <TextInput autoFocus style={{ flex: 1, minWidth: 0 }} value={aka} invalid={!!akaErr} maxLength={120} placeholder="For example, The Cartographer"
-              aria-label={'Another name for ' + first(c)} onChange={e => { setAka(e.target.value); setAkaErr('') }}
-              onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAka() } }} />
+              aria-label={'Another name for ' + first(c)} {...akaIn.props}
+              onKeyDown={keysAfter(akaIn, e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAka() } })} />
             <Button variant="subtle" type="submit">Add</Button>
           </form>
         )}
+        {akaOpen && <Suggestions input={akaIn} platform="desktop" style={{ marginTop: 8 }} />}
         {akaErr && <ErrorText style={{ marginTop: 6 }}>{akaErr}</ErrorText>}
       </div>
       <div style={{ display: 'flex', gap: 10 }}>
-        <Field label="Role or job" style={{ flex: 1 }}><TextInput value={job} onChange={e => setJob(e.target.value)} onBlur={commitJob} /></Field>
+        <Field label="Role or job" style={{ flex: 1 }}><TextInput value={job} {...jobIn.props} onBlur={e => { jobIn.props.onBlur(e); commitJob(jobIn.finish(job)) }} /></Field>
         <Field label="First seen, page"><TextInput pageNumber inputMode="numeric" value={pg} onChange={e => setPg(digits(e.target.value))} onBlur={commitPg} /></Field>
       </div>
+      <Suggestions input={jobIn} platform="desktop" style={{ marginTop: -8 }} />
       <TaggedNotes d={d} c={c} platform="desktop" onQueued={onQueued} />
       <div>
         <SectionHeader title="Ties" count={rels.length} actionLabel={canTie && !adding ? '+ Add tie' : undefined} onAction={() => setAdding(true)} />
@@ -812,12 +827,14 @@ function CharSheet({ d, c, byId, typesById, onClose, onTie, onLink, onEdit, onRe
 
 function TieSheet({ d, draft, byId, onClose, toast }) {
   const [t, setT] = useState(draft), [err, setErr] = useState('')
+  const labelIn = useTyping(v => setT(x => ({ ...x, label: typeof v === 'function' ? v(x.label) : v })))
   const A = byId[t.a], B = byId[t.b]
   const types = d.tieTypes.map(x => ({ id: x.id, name: x.name, color: tieColor(x.color_index) })).concat([{ id: null, name: 'Untyped', color: TIE_UNTYPED.color }])
   async function save() {
-    const body = { from_character_id: t.a, to_character_id: t.b, tie_type_id: t.type || null, label: t.label.trim(), both_ways: !!t.both }
+    const label = labelIn.finish(t.label).trim()
+    const body = { from_character_id: t.a, to_character_id: t.b, tie_type_id: t.type || null, label, both_ways: !!t.both }
     if (t.id) { const e = await d.updateTie(t.id, body); if (e) return setErr(e); toast('Tie updated') }
-    else { const r = await d.addTie(t.a, t.b, t.type, t.label.trim(), !!t.both); if (r.err) return setErr(r.err); toast('Tie saved') }
+    else { const r = await d.addTie(t.a, t.b, t.type, label, !!t.both); if (r.err) return setErr(r.err); toast('Tie saved') }
     onClose()
   }
   // a saved tie with one drawn back the other way can be merged with it
@@ -844,8 +861,9 @@ function TieSheet({ d, draft, byId, onClose, toast }) {
       </div>
       <Direction platform="mobile" both={!!t.both} onChange={v => setT({ ...t, both: v })} />
       <Field platform="mobile" label={tieWords(A, B, t.both) + ' (optional)'}>
-        <TextInput ground="page" size="lg" value={t.label} maxLength={80} onChange={e => setT({ ...t, label: e.target.value })} placeholder={t.both ? 'For example, rivals' : 'For example, owes a debt to'} />
+        <TextInput ground="page" size="lg" value={t.label} maxLength={80} {...labelIn.props} placeholder={t.both ? 'For example, rivals' : 'For example, owes a debt to'} />
       </Field>
+      <Suggestions input={labelIn} platform="mobile" />
       {twin && <MergeOffer key={twin.id} twin={twin} byId={byId} mine={t.label} platform="mobile" onMerge={merge} />}
       {err && <ErrorText>{err}</ErrorText>}
       <div style={{ display: 'flex', gap: 8 }}>
@@ -860,23 +878,28 @@ function TieSheet({ d, draft, byId, onClose, toast }) {
 function EditCharSheet({ d, form, at, toast, onClose, onAdded }) {
   const [f, setF] = useState(form), [err, setErr] = useState('')
   const put = p => { setF(x => ({ ...x, ...p })); setErr('') }
+  const field = k => v => { setF(x => ({ ...x, [k]: typeof v === 'function' ? v(x[k]) : v })); setErr('') }
+  const nameIn = useTyping(field('name')), jobIn = useTyping(field('job')), akaIn = useTyping(field('aka'))
   async function save() {
-    const name = f.name.trim()
+    const name = nameIn.finish(f.name).trim()
     if (!name) return setErr('Add a name for this character.')
     if (d.characters.some(c => c.id !== f.id && c.name.toLowerCase() === name.toLowerCase())) return setErr('You already have a character called ' + name + '.')
-    const body = { name, profession: f.job.trim() || null, aliases: f.aka.split(',').map(x => x.trim()).filter(Boolean), first_page: f.page ? Number(f.page) : null }
+    const body = { name, profession: jobIn.finish(f.job).trim() || null, aliases: akaIn.finish(f.aka).split(',').map(x => x.trim()).filter(Boolean), first_page: f.page ? Number(f.page) : null }
     if (f.id) { const e = await d.updateCharacter(f.id, body); if (e) return setErr(e); toast('Details saved'); onClose() }
     else { const r = await d.addCharacter(body, at()); if (r.err) return setErr(r.err); toast(name + ' added'); onClose(); onAdded(r.id) }
   }
   return (
     <FormOverlay kind="sheet" tall title={f.id ? 'Edit character' : 'New character'} label="Character details" onClose={onClose}>
-      <Field platform="mobile" label="Name"><TextInput ground="page" size="lg" invalid={!!err} value={f.name} maxLength={120} onChange={e => put({ name: e.target.value })} /></Field>
+      <Field platform="mobile" label="Name"><TextInput ground="page" size="lg" invalid={!!err} value={f.name} maxLength={120} {...nameIn.props} /></Field>
+      <Suggestions input={nameIn} platform="mobile" />
       {err && <ErrorText>{err}</ErrorText>}
       <div style={{ display: 'flex', gap: 10 }}>
-        <Field platform="mobile" label="Role or job" style={{ flex: 1, minWidth: 0 }}><TextInput ground="page" size="lg" value={f.job} onChange={e => put({ job: e.target.value })} /></Field>
+        <Field platform="mobile" label="Role or job" style={{ flex: 1, minWidth: 0 }}><TextInput ground="page" size="lg" value={f.job} {...jobIn.props} /></Field>
         <Field platform="mobile" label="First page" style={{ width: 96, flex: 'none' }}><TextInput ground="page" size="lg" inputMode="numeric" placeholder="3" value={f.page} onChange={e => put({ page: digits(e.target.value) })} /></Field>
       </div>
-      <Field platform="mobile" label="Also known as (separate with commas)"><TextInput ground="page" size="lg" value={f.aka} placeholder="Ellie, The Cartographer" onChange={e => put({ aka: e.target.value })} /></Field>
+      <Suggestions input={jobIn} platform="mobile" />
+      <Field platform="mobile" label="Also known as (separate with commas)"><TextInput ground="page" size="lg" value={f.aka} placeholder="Ellie, The Cartographer" {...akaIn.props} /></Field>
+      <Suggestions input={akaIn} platform="mobile" />
       <div style={{ display: 'flex', gap: 8 }}>
         <Button style={{ flex: 1 }} onClick={save}>Save</Button>
         <Button variant="subtle" platform="mobile" onClick={onClose}>Cancel</Button>
