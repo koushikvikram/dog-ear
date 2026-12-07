@@ -1,6 +1,6 @@
 # Dog-Ear
 
-A reading helper for physical books. Per book you get a **Lexicon** (words with dictionary lookup), a **Character Graph** (an infinite canvas with your own kinds of ties) and **Notes** (a thought, with a page and a quote if you like, a label and who it is about, with voice dictation). Books can be grouped into **collections**, and a book can be in several.
+A reading helper for physical books. Per book you get a **Lexicon** (words with dictionary lookup), a **Character Graph** (an infinite canvas with your own kinds of ties) and **Notes** (a thought, with a page and a quote if you like, a label and who it is about, with voice dictation, in English or Tamil). Books can be grouped into **collections**, and a book can be in several.
 
 It is an invite-only static site (React + Vite) on **GitHub Pages**, with **Supabase** as the whole backend: Postgres, Row Level Security, email magic-link sign-in, and one Edge Function for sending invites.
 
@@ -86,7 +86,7 @@ supabase/
 
 The database design matches the "Dog-Ear: Data Model (Supabase)" document table for table.
 
-**The interface** is built from the Dog-Ear design system in `docs/design_system.zip` (open `docs/design_system_demo.html` to try every screen). Its generated files are copied unchanged into `src/design-system/` and imported as ES modules; `src/design-system/README.md` says how to refresh them. The system has two platforms with no responsive CSS, so the app picks one at runtime: phone layouts below 768px wide, desktop layouts above. Fonts (Manrope, Source Serif 4) are bundled with the app, not loaded from Google.
+**The interface** is built from the Dog-Ear design system in `docs/design_system.zip` (open `docs/design_system_demo.html` to try every screen). Its generated files are copied unchanged into `src/design-system/` and imported as ES modules; `src/design-system/README.md` says how to refresh them. The system has two platforms with no responsive CSS, so the app picks one at runtime: phone layouts below 768px wide, desktop layouts above. Fonts (Manrope, Source Serif 4, and Noto Sans Tamil / Noto Serif Tamil for Tamil letters) are bundled with the app, not loaded from Google; the Tamil faces download only when a page shows Tamil.
 
 ---
 
@@ -417,7 +417,9 @@ npm run build                    # production build into dist/
 - **Offline capture.** Notes saved with no signal are kept in the browser (IndexedDB) and sent when the connection returns; the chip beside the book title shows how many are waiting. Client-made ids make retries safe.
 - **Collections.** On Your books, **+ New collection** (later **+ Manage collections**) creates, renames, recolours and deletes collections; deleting one keeps its books and offers Undo. Choose a collection to see its books and **Add books** to it. A book's own form (pencil on its card) picks every collection it belongs to, which is also how a book moves between collections.
 - **Your data.** Account menu → **Export my data** downloads everything you own as JSON, including each book's collections. The file is `{ "format": 2, "exported_at": …, "books": [...] }`, and each book has its `notes`, with the text of each note in `body`. A file without `format` is format 1, from before notes: a bare array of books, each with `highlights`, and the text of each in `note`.
-- **Voice dictation** uses the browser's Web Speech API (Chrome, Edge, Safari). It needs microphone permission and, in Chrome, an internet connection. Firefox has no support; the mic button explains that.
+- **Voice dictation** uses the browser's Web Speech API (Chrome, Edge, Safari). It needs microphone permission and, in Chrome, an internet connection. Firefox has no support; the mic button explains that. It listens in the language chosen under **Write in** (English: the browser's own; Tamil: `ta-IN`).
+- **Writing in Tamil.** Each note form has a **Write in** choice (English, தமிழ்), remembered on the device; Ctrl+G switches it. In Tamil, words typed in English letters ("vanakkam") turn into Tamil as you type: Tamil candidates show under the field, and space, punctuation or Enter takes the highlighted one (↓/↑ to move, Esc keeps the English). The candidates come from Google Input Tools, an unofficial endpoint (`inputtools.google.com`) that Google's own transliteration keyboards use; if it stops answering, the letters simply stay as typed. A Tamil keyboard or input method works too, in either mode. Languages are listed in `src/lang/languages.js`; adding one there (with its Noto fonts) is most of the work.
+- **Tamil copied from a PDF.** PDFs that Word made with the Latha font draw Tamil correctly but give scrambled text when copied (for example செய்ய comes out as வசய்ய). Note fields detect this on paste and put it right (`src/lang/tamilPdf.js`), with Undo in the toast. Two letter pairs cannot be told apart in such a copy (ப/ல and ெ/ே), so those are chosen by Tamil spelling rules and a list of common words (`src/lang/tamilWords.js`); check a pasted quote against the page, and add a word to that list when one comes out wrong.
 - **Dictionary.** Definitions come from the free `dictionaryapi.dev` service and are cached in the shared `dictionary` table, so repeat lookups are instant and work offline. Suggestions as you type come from the free [Datamuse API](https://www.datamuse.com/api/) (words by prefix, most common first, with part of speech and pronunciation), merged with that cache; offline, only cached words are suggested. A word neither service knows can still be added.
 - **Backups.** Supabase's free plan has no point-in-time backups. Use Export my data now and then, or `npx supabase db dump` from the CLI.
 - **Free-plan note.** Supabase pauses free projects after a week without activity. Open the app weekly, or upgrade.
@@ -458,4 +460,4 @@ grant execute on all functions in schema public to authenticated;
 
 ---
 
-Built with React, Vite and supabase-js. No analytics, no third-party scripts; the only outside calls besides Supabase are the two word services in the Lexicon: dictionaryapi.dev for definitions and the Datamuse API for suggestions as you type (both see only the words typed there). Word suggestions are powered by the [Datamuse API](https://www.datamuse.com/api/).
+Built with React, Vite and supabase-js. No analytics, no third-party scripts; the only outside calls besides Supabase are the two word services in the Lexicon, dictionaryapi.dev for definitions and the Datamuse API for suggestions as you type (both see only the words typed there), and, when a note is written in Tamil, Google Input Tools, which sees each word typed in English letters, one word at a time, never the rest of the note. Word suggestions are powered by the [Datamuse API](https://www.datamuse.com/api/).

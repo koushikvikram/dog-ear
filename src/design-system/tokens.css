@@ -142,8 +142,8 @@
   --z-sheet: 10; /* Phone sheet above the tab bar. */
   --z-toast-mobile: 20; /* Toast on the phone Book screen. */
   --z-toast: 30; /* Toast everywhere else. */
-  --font-sans: "Manrope", system-ui, sans-serif;
-  --font-serif: "Source Serif 4", Georgia, serif;
+  --font-sans: "Manrope", "Noto Sans Tamil", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", "Noto Serif Tamil", Georgia, serif;
   --text-desktop-display: 800 46px/1.1 var(--font-sans); /* Welcome headline (h1). */
   --text-desktop-lede: 400 17px/1.6 var(--font-sans); /* Welcome intro paragraph, text-muted, max-width 520px. */
   --text-desktop-title: 700 32px/1.4 var(--font-sans); /* Page title (h1) on Your books, Book and Invite requests. */
