@@ -8,6 +8,7 @@ import { FormOverlay } from '../ui/overlays.jsx'
 import { speechLang, useWritingLang } from '../lang/languages.js'
 import { Suggestions as Spellings, useTyping } from '../lang/LangInput.jsx'
 import { isTamil, taEntries, taPrefix } from '../lang/taWiktionary.js'
+import { t } from '../i18n/index.js'
 
 // Shared cache first, then the free dictionary API (Tamil Wiktionary for a Tamil word), then save the result for next time.
 async function lookup(raw) {
@@ -39,11 +40,15 @@ const first = entry => {
   const m = entry?.meanings?.[0]
   return { pos: m?.pos || '', def: m?.defs?.[0]?.d || '', ph: entry?.phonetic || '' }
 }
-// "noun · /ˈswɒləʊ/": part of speech and pronunciation, whichever the dictionary has.
-const meta = x => (x ? [x.pos, x.ph].filter(Boolean).join(' · ') : '')
+// "noun · /ˈswɒləʊ/": part of speech and pronunciation, whichever the dictionary has. The English dictionaries'
+// parts of speech are shown in the interface language; Tamil Wiktionary's are already in Tamil.
+const POS = ['noun', 'verb', 'adjective', 'adverb', 'pronoun', 'preposition', 'conjunction', 'interjection', 'determiner', 'exclamation', 'numeral', 'particle']
+const posName = p => (POS.includes(p) ? t(p) : p)
+const meta = x => (x ? [posName(x.pos), x.ph].filter(Boolean).join(' · ') : '')
 const metaLine = { display: 'block', color: 'var(--text-secondary)' }
-const NO_DEF = 'No definition found. You can still add it.'
-const offlineMsg = () => (navigator.onLine ? 'Could not reach the dictionary. Try again.' : 'You are offline. Only words looked up before are available.')
+const NO_DEF = 'No definition found. You can still add it.'   // shown through t(), so it reads in the interface language
+const defText = d => (d === NO_DEF ? t(NO_DEF) : d)
+const offlineMsg = () => (navigator.onLine ? t('Could not reach the dictionary. Try again.') : t('You are offline. Only words looked up before are available.'))
 
 /* Datamuse (https://www.datamuse.com/api/) lists words by prefix, most common first, with definitions,
    parts of speech and IPA. Entries it returns are kept for this visit, so a word added from a suggestion
@@ -209,12 +214,12 @@ export default function Lexicon({ d, platform, header }) {
   const [adding, setAdding] = useState(false)
   const def = useDefinitions(d.words)
   const toast = useToast()
-  const meaning = w => { const x = def(w); return x ? x.def || 'No definition saved.' : 'Looking up…' }
+  const meaning = w => { const x = def(w); return x ? x.def || t('No definition saved.') : t('Looking up…') }
 
   if (m) return (
     <div style={{ padding: '14px 12px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
       <PhoneSearch d={d} toast={toast} />
-      {d.words.length === 0 && <EmptyState style={{ margin: '8px 4px' }}>No words yet. Search above and add the ones you want to remember.</EmptyState>}
+      {d.words.length === 0 && <EmptyState style={{ margin: '8px 4px' }}>{t('No words yet. Search above and add the ones you want to remember.')}</EmptyState>}
       {d.words.map(w => (
         <WordCard key={w.id} word={w.word} onRemove={() => d.removeWord(w)}
           definition={<>{meta(def(w)) && <span style={metaLine}>{meta(def(w))}</span>}{meaning(w)}</>} />
@@ -223,8 +228,8 @@ export default function Lexicon({ d, platform, header }) {
   )
   return (
     <>
-      {header(<Button icon="plus" onClick={() => setAdding(true)}>Add word</Button>)}
-      {d.words.length === 0 && <EmptyState style={{ margin: '36px 0' }}>No words yet. Choose Add word to search the dictionary.</EmptyState>}
+      {header(<Button icon="plus" onClick={() => setAdding(true)}>{t('Add word')}</Button>)}
+      {d.words.length === 0 && <EmptyState style={{ margin: '36px 0' }}>{t('No words yet. Choose Add word to search the dictionary.')}</EmptyState>}
       {d.words.map(w => <WordEntry key={w.id} word={w.word} pos={meta(def(w))} definition={meaning(w)} onRemove={() => d.removeWord(w)} />)}
       {adding && <AddWordDrawer d={d} onClose={() => setAdding(false)} />}
     </>
@@ -267,24 +272,24 @@ function AddWordDrawer({ d, onClose }) {
   }
   const err = msg || s.err
   return (
-    <FormOverlay title={'Add to ' + d.book.title} onClose={onClose}>
+    <FormOverlay title={t('Add to {title}', { title: d.book.title })} onClose={onClose}>
       <div style={{ margin: '-8px -24px -28px', display: 'flex', flexDirection: 'column' }}>
         <div className="de-search de-search--lg" style={{ margin: '0 24px 8px', borderColor: dict.listening ? 'var(--accent)' : undefined }}>
           <Icon name="search" size={18} />
-          <input aria-label="Search for a word" placeholder={dict.listening ? 'Listening… say one word' : 'Search for a word'} value={q} autoFocus autoCapitalize="none"
+          <input aria-label={t('Search for a word')} placeholder={dict.listening ? t('Listening… say one word') : t('Search for a word')} value={q} autoFocus autoCapitalize="none"
             {...ws.qIn.props} onKeyDown={onKey} className="de-search__input" />
-          <MicButton on={dict.listening} label={dict.listening ? 'Stop dictation' : 'Say a word to look up'} onClick={dict.toggle} style={{ flex: 'none', marginRight: -10 }} />
+          <MicButton on={dict.listening} label={dict.listening ? t('Stop dictation') : t('Say a word to look up')} onClick={dict.toggle} style={{ flex: 'none', marginRight: -10 }} />
         </div>
         <Spellings input={ws.qIn} platform="desktop" keys={false} style={{ margin: '0 24px 8px' }} />
         {err && <ErrorText style={{ margin: '0 24px 8px' }}>{err}</ErrorText>}
-        <div style={{ flex: 1, padding: '4px 0 16px' }} role="listbox" aria-label="Suggestions">
+        <div style={{ flex: 1, padding: '4px 0 16px' }} role="listbox" aria-label={t('Suggestions')}>
           {s.items.map((r, i) => (
-            <Suggestion key={r.word} word={r.word} pos={meta(r)} definition={r.def} badge={have.has(r.word) ? 'Saved' : ''} hot={i === hot}
+            <Suggestion key={r.word} word={r.word} pos={meta(r)} definition={defText(r.def)} badge={have.has(r.word) ? t('Saved') : ''} hot={i === hot}
               role="option" aria-selected={i === hot} onClick={() => add(r.word)} onMouseEnter={() => setHot(i)} />
           ))}
-          {!q.trim() && <HelperText>Start typing to see words and their meanings.</HelperText>}
-          {ws.query.trim() && s.busy && s.items.length === 0 && <HelperText>Looking up{'…'}</HelperText>}
-          {ws.query.trim() && !s.busy && s.items.length === 0 && <HelperText>No matching words. Try a different spelling.</HelperText>}
+          {!q.trim() && <HelperText>{t('Start typing to see words and their meanings.')}</HelperText>}
+          {ws.query.trim() && s.busy && s.items.length === 0 && <HelperText>{t('Looking up…')}</HelperText>}
+          {ws.query.trim() && !s.busy && s.items.length === 0 && <HelperText>{t('No matching words. Try a different spelling.')}</HelperText>}
         </div>
       </div>
     </FormOverlay>
@@ -301,28 +306,28 @@ function PhoneSearch({ d, toast }) {
     if (have.has(word)) return
     const e = await d.addWord(word)
     if (e) return setMsg(e)
-    setQ(''); setMsg(''); toast('“' + word + '” added')
+    setQ(''); setMsg(''); toast(t('“{word}” added', { word }))
   }
   const err = msg || s.err
   return (
     <Panel platform="mobile" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <Eyebrow style={{ color: dict.listening ? 'var(--accent)' : undefined }}>{dict.listening ? 'Listening… say one word' : 'Look up or add a word'}</Eyebrow>
-      <SearchField size="touch" placeholder="Search the dictionary" value={q} onChange={ws.qIn.props.onChange}
+      <Eyebrow style={{ color: dict.listening ? 'var(--accent)' : undefined }}>{dict.listening ? t('Listening… say one word') : t('Look up or add a word')}</Eyebrow>
+      <SearchField size="touch" placeholder={t('Search the dictionary')} value={q} onChange={ws.qIn.props.onChange}
         inputProps={{ autoCapitalize: 'none', enterKeyHint: 'search', ...ws.qIn.props }} style={{ borderColor: dict.listening ? 'var(--accent)' : undefined }}
-        trailing={<MicButton on={dict.listening} label={dict.listening ? 'Stop dictation' : 'Say a word to look up'} onClick={dict.toggle} style={{ flex: 'none', width: 40, height: 40 }} />} />
+        trailing={<MicButton on={dict.listening} label={dict.listening ? t('Stop dictation') : t('Say a word to look up')} onClick={dict.toggle} style={{ flex: 'none', width: 40, height: 40 }} />} />
       <Spellings input={ws.qIn} platform="mobile" />
       {err && <ErrorText>{err}</ErrorText>}
-      {ws.query.trim() && s.busy && s.items.length === 0 && <div className="app-meta">Looking up{'…'}</div>}
-      {ws.query.trim() && !s.busy && s.items.length === 0 && <div className="app-meta">No matching words. Try a different spelling.</div>}
+      {ws.query.trim() && s.busy && s.items.length === 0 && <div className="app-meta">{t('Looking up…')}</div>}
+      {ws.query.trim() && !s.busy && s.items.length === 0 && <div className="app-meta">{t('No matching words. Try a different spelling.')}</div>}
       {s.items.map(r => {
         const added = have.has(r.word)
         return (
           <div key={r.word} style={{ display: 'flex', alignItems: 'center', gap: 10, paddingTop: 8, borderTop: '1px solid var(--divider)' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: 15 }}>{r.word}</div>
-              <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-muted)' }}>{meta(r) && <span style={metaLine}>{meta(r)}</span>}{r.def}</div>
+              <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-muted)' }}>{meta(r) && <span style={metaLine}>{meta(r)}</span>}{defText(r.def)}</div>
             </div>
-            <Button style={{ minHeight: 44, padding: '0 14px' }} disabled={added} onClick={() => add(r.word)}>{added ? 'Added' : 'Add'}</Button>
+            <Button style={{ minHeight: 44, padding: '0 14px' }} disabled={added} onClick={() => add(r.word)}>{added ? t('Added') : t('Add')}</Button>
           </div>
         )
       })}

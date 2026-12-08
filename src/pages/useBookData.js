@@ -3,6 +3,7 @@ import { pageLeaving, supabase } from '../supabase.js'
 import { uid, useToast } from '../util.jsx'
 import { dequeue, enqueue, insertNote, isNetworkError, queued } from '../offline.js'
 import { LABEL_COLORS, TIE_COLORS } from '../ui/palette.js'
+import { shown, t } from '../i18n/index.js'
 
 // First colour index not used yet, else the next one round the palette.
 const nextIndex = (used, size) => { for (let i = 0; i < size; i++) if (!used.includes(i)) return i; return used.length % size }
@@ -29,11 +30,11 @@ export function useBookData(bookId) {
         supabase.from('notes').select('*, note_characters(character_id)').eq('book_id', bookId).order('created_at', { ascending: false }),
         q('words').order('created_at', { ascending: false }),
       ])
-    } catch { return set({ error: 'Could not load this book. Check your connection and try again.' }) }
+    } catch { return set({ error: t('Could not load this book. Check your connection and try again.') }) }
     const [b, tt, ch, ti, lb, nt, wd] = res
     const fail = res.find(r => r.error)
-    if (fail) return set({ error: 'Could not load this book. Check your connection and try again.' })
-    if (!b.data) return set({ error: 'That book was not found. It may have been deleted.' })
+    if (fail) return set({ error: t('Could not load this book. Check your connection and try again.') })
+    if (!b.data) return set({ error: t('That book was not found. It may have been deleted.') })
     // keep any locally queued (not yet sent) notes visible
     const pending = (await queued()).filter(o => o.row.book_id === bookId).map(o => ({ ...o.row, mentions: o.charIds, pending: true }))
     const server = nt.data.map(n => ({ ...n, mentions: (n.note_characters || []).map(x => x.character_id) }))
@@ -48,8 +49,8 @@ export function useBookData(bookId) {
 
   // report a failed write inline via the returned message
   const run = async (promise) => {
-    try { const { error } = await promise; return error ? (isNetworkError(error) ? 'You are offline. Try again when you are back online.' : 'Could not save that. Try again in a moment.') : '' }
-    catch { return 'You are offline. Try again when you are back online.' }
+    try { const { error } = await promise; return error ? (isNetworkError(error) ? t('You are offline. Try again when you are back online.') : t('Could not save that. Try again in a moment.')) : '' }
+    catch { return t('You are offline. Try again when you are back online.') }
   }
 
   // Deleting waits ~6s so Undo can cancel before anything is sent.
@@ -79,7 +80,7 @@ export function useBookData(bookId) {
       catch (e) {
         if (isNetworkError(e)) { await enqueue({ id: row.id, row, charIds: mentions }); set(x => ({ notes: x.notes.map(n => n.id === row.id ? { ...n, pending: true } : n) })); return { ok: true, queued: true, id: row.id } }
         set(x => ({ notes: x.notes.filter(n => n.id !== row.id) }))
-        return { ok: false, message: 'Could not save the note. Try again in a moment.' }
+        return { ok: false, message: t('Could not save the note. Try again in a moment.') }
       }
     },
     // Undo straight after a save: the note goes at once, from the queue too if it was saved offline.
@@ -112,7 +113,7 @@ export function useBookData(bookId) {
       return err
     },
     removeNote(n) {
-      deferDelete('Note removed',
+      deferDelete(t('Note removed'),
         () => set(x => ({ notes: x.notes.filter(y => y.id !== n.id) })),
         () => set(x => ({ notes: [n, ...x.notes].sort((a, b) => (b.created_at > a.created_at ? 1 : -1)) })),
         () => run(supabase.from('notes').delete().eq('id', n.id)))
@@ -135,7 +136,7 @@ export function useBookData(bookId) {
     },
     removeLabel(l) {
       const affected = s.notes.filter(n => n.label_id === l.id).map(n => n.id)
-      deferDelete('“' + l.name + '” label removed',
+      deferDelete(t('“{name}” label removed', { name: shown(l.name) }),
         () => set(x => ({ labels: x.labels.filter(y => y.id !== l.id), notes: x.notes.map(n => n.label_id === l.id ? { ...n, label_id: null } : n) })),
         () => set(x => ({ labels: [...x.labels, l].sort((a, b) => a.sort - b.sort), notes: x.notes.map(n => affected.includes(n.id) ? { ...n, label_id: l.id } : n) })),
         () => run(supabase.from('note_labels').delete().eq('id', l.id)))
@@ -174,7 +175,7 @@ export function useBookData(bookId) {
     removeCharacter(c) {
       const gone = s.ties.filter(t => t.from_character_id === c.id || t.to_character_id === c.id)
       const mentions = s.notes.filter(n => n.mentions?.includes(c.id)).map(n => n.id)
-      deferDelete(c.name + ' removed',
+      deferDelete(t('{name} removed', { name: c.name }),
         () => set(x => ({ characters: x.characters.filter(y => y.id !== c.id), ties: x.ties.filter(t => !gone.includes(t)), notes: x.notes.map(n => n.mentions?.includes(c.id) ? { ...n, mentions: n.mentions.filter(m => m !== c.id) } : n) })),
         () => set(x => ({ characters: [...x.characters, c], ties: [...x.ties, ...gone], notes: x.notes.map(n => mentions.includes(n.id) ? { ...n, mentions: [...(n.mentions || []), c.id] } : n) })),
         () => run(supabase.from('characters').delete().eq('id', c.id)))
@@ -200,14 +201,14 @@ export function useBookData(bookId) {
         set(x => ({ ties: x.ties.filter(y => y.id !== t.id) }))
         return run(supabase.from('ties').delete().eq('id', t.id))
       }
-      deferDelete('Tie removed',
+      deferDelete(t('Tie removed'),
         () => set(x => ({ ties: x.ties.filter(y => y.id !== t.id) })),
         () => set(x => ({ ties: [...x.ties, t] })),
         () => run(supabase.from('ties').delete().eq('id', t.id)))
     },
     // A→B and B→A become one two-way tie: keep turns both ways with the chosen words, drop goes (Undo restores both).
     mergeTies(keep, drop, label) {
-      deferDelete('Merged into one two-way tie',
+      deferDelete(t('Merged into one two-way tie'),
         () => set(x => ({ ties: x.ties.filter(t => t.id !== drop.id).map(t => t.id === keep.id ? { ...t, both_ways: true, label } : t) })),
         () => set(x => ({ ties: [...x.ties.filter(t => t.id !== keep.id && t.id !== drop.id), keep, drop] })),
         async () => {
@@ -238,7 +239,7 @@ export function useBookData(bookId) {
     },
     removeTieType(tt) {
       const affected = s.ties.filter(t => t.tie_type_id === tt.id).map(t => t.id)
-      deferDelete('“' + tt.name + '” removed' + (affected.length ? '. Its ties are now Untyped.' : ''),
+      deferDelete(affected.length ? t('“{name}” removed. Its ties are now Untyped.', { name: tt.name }) : t('“{name}” removed', { name: tt.name }),
         () => set(x => ({ tieTypes: x.tieTypes.filter(t => t.id !== tt.id), ties: x.ties.map(t => affected.includes(t.id) ? { ...t, tie_type_id: null } : t) })),
         () => set(x => ({ tieTypes: [...x.tieTypes, tt], ties: x.ties.map(t => affected.includes(t.id) ? { ...t, tie_type_id: tt.id } : t) })),
         () => run(supabase.from('tie_types').delete().eq('id', tt.id)))
@@ -246,7 +247,7 @@ export function useBookData(bookId) {
     // Copy the tie types another book has and this one lacks (by name). Returns { n } or { err }.
     async copyTieTypes(fromBookId) {
       const { data, error } = await supabase.from('tie_types').select('*').eq('book_id', fromBookId).then(r => r, () => ({ error: true }))
-      if (error) return { err: 'Could not read that book’s tie types. Try again in a moment.' }
+      if (error) return { err: t('Could not read that book’s tie types. Try again in a moment.') }
       const have = s.tieTypes.map(t => t.name.toLowerCase())
       const rows = data.filter(t => !have.includes(t.name.toLowerCase())).map(t => ({ id: uid(), book_id: bookId, name: t.name, color_index: t.color_index }))
       if (!rows.length) return { n: 0 }
@@ -258,7 +259,7 @@ export function useBookData(bookId) {
 
     /* words */
     async addWord(word) {
-      if (s.words.some(w => w.word.toLowerCase() === word.toLowerCase())) return 'That word is already in your list.'
+      if (s.words.some(w => w.word.toLowerCase() === word.toLowerCase())) return t('That word is already in your list.')
       const row = { id: uid(), book_id: bookId, word, created_at: new Date().toISOString() }
       set(x => ({ words: [row, ...x.words] }))
       const err = await run(supabase.from('words').insert(row))
@@ -266,7 +267,7 @@ export function useBookData(bookId) {
       return err
     },
     removeWord(w) {
-      deferDelete('“' + w.word + '” removed',
+      deferDelete(t('“{name}” removed', { name: w.word }),
         () => set(x => ({ words: x.words.filter(y => y.id !== w.id) })),
         () => set(x => ({ words: [...x.words, w].sort((a, b) => (b.created_at > a.created_at ? 1 : -1)) })),
         () => run(supabase.from('words').delete().eq('id', w.id)))

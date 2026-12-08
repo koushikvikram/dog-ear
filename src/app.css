@@ -53,3 +53,14 @@ body {
 .app-chips-scroll { display: flex; gap: var(--space-6); overflow-x: auto; scrollbar-width: none; }
 .app-chips-scroll::-webkit-scrollbar { display: none; }
 .app-quote { font-family: var(--font-serif); font-style: italic; }
+
+/* Dog-Ear in Tamil (html lang="ta"). Tamil has no capitals, so small headings drop the uppercase and grow a
+   little instead; letters must never be spaced apart or squeezed together, including the tight tracking that
+   titles set inline. Tamil runs longer than English, so tabs may wrap rather than clip. */
+:lang(ta) .de-eyebrow { text-transform: none; letter-spacing: 0; font-size: 13px; }
+:lang(ta) [style*="letter-spacing"], :lang(ta) .de-wordmark, :lang(ta) .de-dialog__title, :lang(ta) .de-appheader__title { letter-spacing: 0 !important; }
+:lang(ta) .de-tabs { flex-wrap: wrap; row-gap: 4px; }
+/* The phone graph's buttons are square for "+", "−" and short English words; Tamil words widen them instead of spilling out. */
+:lang(ta) .de-graphctl { align-items: flex-end; }
+:lang(ta) .de-graphctl button { width: auto; min-width: var(--size-tap); padding: 0 var(--space-8); }
+:lang(ta) .de-graphctl button[style*="font-size"] { font-size: 11px !important; }

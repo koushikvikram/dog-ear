@@ -1,6 +1,7 @@
 // Character-graph geometry, ported from the design-system demo. Pure functions over world coordinates.
 // A character's stored x,y is the centre of its node on both platforms.
 import { TIE_UNTYPED, tieColor, tieDash } from '../ui/palette.js'
+import { t } from '../i18n/index.js'
 
 // Half size of a node for clipping ties: desktop node (≈152 × 60), phone pill (112 × 44, plus a little air).
 export const DESK = { hw: 76, hh: 30 }
@@ -24,8 +25,8 @@ export function arrow(S, E) {
 }
 
 export const typeStyle = (typesById, id) => {
-  const t = id && typesById[id]
-  return t ? { color: tieColor(t.color_index), dash: tieDash(t.color_index), name: t.name } : { ...TIE_UNTYPED, name: 'Untyped' }
+  const tt = id && typesById[id]
+  return tt ? { color: tieColor(tt.color_index), dash: tieDash(tt.color_index), name: tt.name } : { ...TIE_UNTYPED, name: t('Untyped') }
 }
 
 // Desktop ties: quadratic curves, bowed apart when two characters share several ties, with a 14px head.
@@ -35,7 +36,7 @@ export function deskEdges(byId, ties, typesById, sel, selTie, first) {
   return ties.filter(e => byId[e.from_character_id] && byId[e.to_character_id]).map(e => {
     const a = e.from_character_id, b = e.to_character_id
     const srt = [a, b].sort(), list = groups[srt.join('|')], i = list.indexOf(e.id), n = list.length
-    const A = byId[a], B = byId[b], lo = byId[srt[0]], hi = byId[srt[1]], t = typeStyle(typesById, e.tie_type_id)
+    const A = byId[a], B = byId[b], lo = byId[srt[0]], hi = byId[srt[1]], ts = typeStyle(typesById, e.tie_type_id)
     const dx = hi.x - lo.x, dy = hi.y - lo.y, len = Math.hypot(dx, dy) || 1, o = n > 1 ? 36 * (i - (n - 1) / 2) : 16
     const C = { x: (A.x + B.x) / 2 + -dy / len * o * 2, y: (A.y + B.y) / 2 + dx / len * o * 2 }
     // a head where the curve meets P (the end's box edge): its tip, the base it is drawn from, and the outline
@@ -51,9 +52,9 @@ export function deskEdges(byId, ties, typesById, sel, selTie, first) {
     const on = !!sel && (a === sel || b === sel), picked = selTie === e.id
     return {
       id: e.id, tie: e, both: !!e.both_ways, d: `M ${S.x} ${S.y} Q ${C.x} ${C.y} ${base.x} ${base.y}`, head: hb.path + (ha ? ' ' + ha.path : ''),
-      mx, my, color: t.color, dash: t.dash, w: on || picked ? 3.5 : 2.5,
+      mx, my, color: ts.color, dash: ts.dash, w: on || picked ? 3.5 : 2.5,
       op: selTie ? (picked ? 1 : 0.4) : !sel || on ? 1 : 0.14,
-      label: e.label || 'untitled tie', fromName: first(A), toName: first(B),
+      label: e.label || t('untitled tie'), fromName: first(A), toName: first(B),
     }
   })
 }
