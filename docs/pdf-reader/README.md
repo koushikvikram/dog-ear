@@ -1,13 +1,13 @@
 # Reading the book's PDF in Dog-Ear: perspectives
 
-Research for a future RFC. A reader adds their own PDF of a book, reads it in Dog-Ear, and right-clicks (or presses and holds) any word to look it up, note it, or add a character. Notes land on the printed page.
+Research behind [RFC 0004](../rfcs/0004-read-the-book-pdf.md). A reader adds their own PDF of a book, reads it in Dog-Ear, and right-clicks (or presses and holds) any word to look it up, note it, or add a character. Notes land on the printed page.
 
 | | |
 |---|---|
-| **Status** | Research; not yet an RFC |
+| **Status** | Research; turned into [RFC 0004](../rfcs/0004-read-the-book-pdf.md) (Draft) |
 | **Written** | 2026-12-08 |
 | **Prototype** | [Reader canvas](https://claude.ai/artifact/2RG9tiG6RHaUvdKsv1nLDJ) (Main, AddPdf, Phone) |
-| **Next step** | Turn the combined recommendation below into RFC 0004 |
+| **RFC** | [0004: Read the book's PDF in Dog-Ear](../rfcs/0004-read-the-book-pdf.md) |
 
 Each document takes one perspective on the same problem. The engineering ones focus on how to build and run it; the UX ones focus on what readers see and do. Persona documents are written in the style of each person's published views, but the words are mine. Every claim attributed to them is cited, and my own inferences are marked **(my reasoning)**.
 
@@ -52,6 +52,9 @@ They all agree that PDFs stay private, that the migration only adds things, and 
 They differ mainly on where the PDF's main copy lives: Kleppmann argues for the device; the others assume the cloud.
 
 ## Combined recommendation
+
+This is the outline that [RFC 0004](../rfcs/0004-read-the-book-pdf.md) turns into a design.
+
 
 1. **Start device-only** ([Kleppmann](engineering/05-martin-kleppmann.md), [Torvalds](engineering/03-linus-torvalds.md)).
    - Open a local file.
