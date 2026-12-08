@@ -19,6 +19,7 @@ Proposals for changes big enough to need a design before code: new features that
 | [0001](0001-read-only-share-links.md) | Read-only share links for books | Parked |
 | [0002](0002-reading-assistant-camera-barcode.md) | Reading assistant, camera highlights and barcode books | Draft |
 | [0003](0003-notes-instead-of-highlights.md) | Notes instead of highlights | Accepted |
+| [0004](0004-read-the-book-pdf.md) | Read the book's PDF in Dog-Ear | Draft |
 
 ## Writing one
 
