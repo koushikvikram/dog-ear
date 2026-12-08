@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import { Button, Dialog, Drawer, DrawerHeader, Scrim, Sheet, SheetHeader } from '../design-system/index.js'
+import { t } from '../i18n/index.js'
 
 // Only the topmost overlay reacts to Escape.
 const stack = []
@@ -35,7 +36,7 @@ export function FormOverlay({ kind = 'drawer', title, onClose, children, actions
   useFirstFocus(ref, focus)
   if (kind === 'sheet') {
     return (
-      <Sheet label={label || (typeof title === 'string' ? title : 'Details')} className={tall ? 'app-sheet--tall' : null}>
+      <Sheet label={label || (typeof title === 'string' ? title : t('Details'))} className={tall ? 'app-sheet--tall' : null}>
         <div ref={ref} style={{ display: 'contents' }}>
           {head || <SheetHeader title={title} onClose={onClose} actions={actions} />}
           {children}
@@ -47,7 +48,7 @@ export function FormOverlay({ kind = 'drawer', title, onClose, children, actions
     <>
       <Scrim onClick={onClose} />
       <Drawer placement={kind === 'bottom' ? 'bottom' : 'right'} role="dialog" aria-modal="true"
-        aria-label={label || (typeof title === 'string' ? title : 'Details')}>
+        aria-label={label || (typeof title === 'string' ? title : t('Details'))}>
         <div ref={ref} style={{ display: 'contents' }}>
           <DrawerHeader title={title} onClose={onClose} />
           <div className="app-drawer-body">{children}</div>
@@ -62,10 +63,10 @@ export function ConfirmDialog({ title, confirmLabel, onCancel, onConfirm, childr
   useEscape(onCancel)
   return (
     <>
-      <Scrim label="Cancel" onClick={onCancel} />
+      <Scrim label={t('Cancel')} onClick={onCancel} />
       <Dialog title={title} titleId="confirm-title" aria-modal="true"
         actions={<>
-          <Button variant="secondary" autoFocus onClick={onCancel}>Cancel</Button>
+          <Button variant="secondary" autoFocus onClick={onCancel}>{t('Cancel')}</Button>
           <Button variant="danger" onClick={onConfirm}>{confirmLabel}</Button>
         </>}>
         {children}

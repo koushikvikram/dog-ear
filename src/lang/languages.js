@@ -12,11 +12,11 @@ const byId = id => LANGUAGES.find(l => l.id === id) || LANGUAGES[0]
 export const speechLang = lang => lang.speech || (navigator.language?.startsWith('en') ? navigator.language : 'en-US')
 
 /* The language everything is written in, remembered on this device and shared by every text field: the switch in
-   the top bar (LanguageMenu) changes it for all of them at once. */
+   the top bar (LanguageMenu) changes it for all of them at once. Choosing the interface language (i18n) sets it too. */
 const KEY = 'dogear.writeLang'
 let current = (() => { try { return byId(localStorage.getItem(KEY)).id } catch { return 'en' } })()
 const listeners = new Set()
-function setCurrent(id) {
+export function setWritingLang(id) {
   current = byId(id).id
   try { localStorage.setItem(KEY, current) } catch { /* private mode */ }
   listeners.forEach(f => f(current))
@@ -24,7 +24,7 @@ function setCurrent(id) {
 export function useWritingLang() {
   const [id, setId] = useState(current)
   useEffect(() => { listeners.add(setId); setId(current); return () => listeners.delete(setId) }, [])
-  return [byId(id), setCurrent]
+  return [byId(id), setWritingLang]
 }
 export const currentLang = () => byId(current)
 export const nextLang = lang => LANGUAGES[(LANGUAGES.indexOf(lang) + 1) % LANGUAGES.length].id

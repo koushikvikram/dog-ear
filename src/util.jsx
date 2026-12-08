@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Toast } from './design-system/index.js'
+import { dateLocale, t } from './i18n/index.js'
 
 /* ---------- hash routing (GitHub Pages has no server rewrites) ---------- */
 export function useRoute() {
@@ -31,18 +32,18 @@ export const initialOf = s => {
 export const firstName = c => (c.name || '').trim().replace(/^(Dr\.?|Mr\.?|Mrs\.?|Ms\.?|Miss|Lord|Lady|Sir|Dame|Old|Captain|Capt\.?)\s+/i, '').split(/\s+/)[0]
 
 const days = iso => Math.floor((Date.now() - new Date(iso)) / 864e5)
-const span = d => d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago`
-export const ago = iso => (iso ? 'Last note ' + span(days(iso)) : 'No notes yet')
-export const opened = iso => (iso ? 'Opened ' + span(days(iso)) : 'Not opened yet')
+const span = d => d <= 0 ? t('today') : d === 1 ? t('yesterday') : d < 14 ? t('{n} days ago', { n: d }) : d < 60 ? t('{n} weeks ago', { n: Math.round(d / 7) }) : t('{n} months ago', { n: Math.round(d / 30) })
+export const ago = iso => (iso ? t('Last note {when}', { when: span(days(iso)) }) : t('No notes yet'))
+export const opened = iso => (iso ? t('Opened {when}', { when: span(days(iso)) }) : t('Not opened yet'))
 export const when = iso => span(days(iso))
 
-// A note's date in its list: "4 Dec", or "4 Dec 2025" from another year.
+// A note's date in its list: "4 Dec", or "4 Dec 2025" from another year, in the interface language.
 export const noteDate = iso => {
   if (!iso) return ''
   const d = new Date(iso)
   const o = { day: 'numeric', month: 'short' }
   if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric'
-  return d.toLocaleDateString('en-GB', o)
+  return d.toLocaleDateString(dateLocale(), o)
 }
 // When a note's words or page changed after it was written, else null.
 export const editedDate = n => (n.updated_at && new Date(n.updated_at) - new Date(n.created_at) > 0 ? noteDate(n.updated_at) : null)
@@ -116,21 +117,21 @@ export function useDictation(onText, onError, lang) {
   const stop = useCallback(() => { rec.current && rec.current.stop() }, [])
   const start = useCallback(() => {
     const err = m => cb.current.onError && cb.current.onError(m)
-    if (!SR) return err('Dictation is not available in this browser. You can type instead.')
+    if (!SR) return err(t('Dictation is not available in this browser. You can type instead.'))
     const r = new SR()
     r.lang = cb.current.lang || navigator.language || 'en-US'; r.interimResults = false; r.continuous = false
     r.onresult = e => { const t = Array.from(e.results).map(x => x[0].transcript).join(' ').trim(); t && cb.current.onText(t) }
     r.onerror = e => {
       err(e.error === 'not-allowed' || e.error === 'service-not-allowed'
-        ? 'Microphone access is blocked. Allow it in your browser settings and try again.'
-        : e.error === 'no-speech' ? 'Could not hear you. Try again or type.'
-          : e.error === 'network' ? 'Dictation needs a connection. You can type instead.'
-            : e.error === 'language-not-supported' ? 'This browser cannot dictate in that language. You can type instead.'
-              : 'Dictation could not start. You can type instead.')
+        ? t('Microphone access is blocked. Allow it in your browser settings and try again.')
+        : e.error === 'no-speech' ? t('Could not hear you. Try again or type.')
+          : e.error === 'network' ? t('Dictation needs a connection. You can type instead.')
+            : e.error === 'language-not-supported' ? t('This browser cannot dictate in that language. You can type instead.')
+              : t('Dictation could not start. You can type instead.'))
     }
     r.onend = () => { setListening(false); rec.current = null }
     rec.current = r; setListening(true)
-    try { r.start() } catch { setListening(false); rec.current = null; err('Dictation could not start. You can type instead.') }
+    try { r.start() } catch { setListening(false); rec.current = null; err(t('Dictation could not start. You can type instead.')) }
   }, [])
   useEffect(() => () => rec.current && rec.current.abort(), [])
   return { listening, toggle: () => (listening ? stop() : start()) }

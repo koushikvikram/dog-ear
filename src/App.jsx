@@ -5,6 +5,7 @@ import { flush } from './offline.js'
 import { AppShell, Container, EmptyState, ScrollArea } from './design-system/index.js'
 import { SessionCtx, TopRow } from './ui/chrome.jsx'
 import { usePlatform } from './ui/usePlatform.js'
+import { t, tx, useInterfaceLang } from './i18n/index.js'
 import Landing from './pages/Landing.jsx'
 import Library from './pages/Library.jsx'
 import Admin from './pages/Admin.jsx'
@@ -13,6 +14,7 @@ import Book from './pages/Book.jsx'
 const NEXT = 'dogear.next'
 
 export default function App() {
+  useInterfaceLang() // every screen redraws when the interface language changes
   if (!configured) return <Setup />
   return <ToastProvider><Shell /></ToastProvider>
 }
@@ -45,7 +47,7 @@ function Shell() {
 
   useEffect(() => { const f = () => flush(); window.addEventListener('online', f); return () => window.removeEventListener('online', f) }, [])
 
-  if (session === undefined) return <Message>Loading…</Message>
+  if (session === undefined) return <Message>{t('Loading…')}</Message>
 
   if (!session) {
     // remember a deep link so we can return to the book after sign-in
@@ -80,14 +82,14 @@ function Message({ title, children }) {
 }
 
 function NotAllowed() {
-  return <Message title="Admins only">This page is for the person who runs this Dog-Ear. <a href="#/" style={{ color: 'var(--accent)' }}>Back to your books</a></Message>
+  return <Message title={t('Admins only')}>{t('This page is for the person who runs this Dog-Ear.')} <a href="#/" style={{ color: 'var(--accent)' }}>{t('Back to your books')}</a></Message>
 }
 
 function Setup() {
   return (
-    <Message title="Almost there">
-      This build has no Supabase project attached. Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> (in{' '}
-      <code>.env.local</code> for local work, or as repository variables for GitHub Pages) and rebuild. The README walks through it.
+    <Message title={t('Almost there')}>
+      {tx('This build has no Supabase project attached. Set {url} and {key} (in {file} for local work, or as repository variables for GitHub Pages) and rebuild. The README walks through it.',
+        { url: <code>VITE_SUPABASE_URL</code>, key: <code>VITE_SUPABASE_ANON_KEY</code>, file: <code>.env.local</code> })}
     </Message>
   )
 }

@@ -5,6 +5,12 @@ import { useToast } from '../util.jsx'
 import { LANGUAGES, currentLang, nextLang, useWritingLang } from './languages.js'
 import { cached, suggest } from './transliterate.js'
 import { looksBroken, repairBroken } from './tamilPdf.js'
+import { INTERFACES, setInterfaceLang, t, useInterfaceLang } from '../i18n/index.js'
+
+// A language's name in the interface language: Tamil, or தமிழ் when Dog-Ear is in Tamil. inLang is "in Tamil" as one
+// phrase, since Tamil writes it as one word with its ending (தமிழில், ஆங்கிலத்தில்).
+const langName = l => t(l.name || l.label)
+const inLang = l => t('in ' + (l.name || l.label))
 
 const LETTER = /[A-Za-z]/
 // Where `word` stands on its own in `x`, nearest to `start`; -1 if nowhere.
@@ -91,7 +97,7 @@ export function useLangInput({ lang, setValue, toast }) {
       .then(list => setCur(c => (c && c.word === word && c.start === start ? { ...c, list } : c)))
       .catch(e => {
         if (e.name === 'AbortError') return
-        setCur(c => (c && c.word === word ? { ...c, error: tr.name + ' typing needs a connection. Your letters stay as typed.' } : c))
+        setCur(c => (c && c.word === word ? { ...c, error: t('{lang} typing needs a connection. Your letters stay as typed.', { lang: langName(tr) }) } : c))
       })
   }
 
@@ -156,7 +162,7 @@ export function useLangInput({ lang, setValue, toast }) {
     el.current = t
     caretTo.current = a + fixed.length
     setValue(x => x.slice(0, a) + fixed + x.slice(b))
-    toast && toast('Fixed Tamil copied from a PDF. Check it against the page.', {
+    toast && toast(t('Fixed Tamil copied from a PDF. Check it against the page.'), {
       undo: () => setValue(x => (x.slice(a, a + fixed.length) === fixed ? x.slice(0, a) + text + x.slice(a + fixed.length) : x)),
     })
   }
@@ -210,40 +216,50 @@ export function Suggestions({ input, platform, style, keys = true }) {
   const m = platform === 'mobile'
   let body
   if (cur.error) body = <span style={muted}>{cur.error}</span>
-  else if (!cur.list) body = <span style={muted}>Finding {lang.name} words for “{cur.word}”…</span>
-  else if (!cur.list.length) body = <span style={muted}>No {lang.name} words for “{cur.word}”. It stays as typed.</span>
+  else if (!cur.list) body = <span style={muted}>{t('Finding {lang} words for “{word}”…', { lang: langName(lang), word: cur.word })}</span>
+  else if (!cur.list.length) body = <span style={muted}>{t('No {lang} words for “{word}”. It stays as typed.', { lang: langName(lang), word: cur.word })}</span>
   else body = (
     <>
-      <div role="listbox" aria-label={lang.name + ' words for ' + cur.word} style={row}>
+      <div role="listbox" aria-label={t('{lang} words for {word}', { lang: langName(lang), word: cur.word })} style={row}>
         {cur.list.map((w, i) => (
           <Chip key={w} size={m ? 'touch' : 'md'} role="option" aria-pressed={undefined} aria-selected={i === cur.hot} selected={i === cur.hot}
             lang={lang.id} onMouseDown={e => e.preventDefault()} onClick={() => choose(i)}>{w}</Chip>
         ))}
       </div>
-      {!m && keys && <span style={muted}>Space takes the highlighted word; ↓ for the next, Esc keeps “{cur.word}”.</span>}
+      {!m && keys && <span style={muted}>{t('Space takes the highlighted word; ↓ for the next, Esc keeps “{word}”.', { word: cur.word })}</span>}
     </>
   )
   return <div aria-live="polite" style={{ ...row, gap: 8, ...style }}>{body}</div>
 }
 
-/* The writing language, in the top bar of every screen: a button naming it and a menu of the others. Every text
-   field follows it (useTyping). Ctrl+G switches it from anywhere; switching to a language typed in English
-   letters says how, once per switch. */
+/* The language button in the top bar of every screen. Its menu has two choices: the language Dog-Ear is shown in,
+   and the language notes are written in. Choosing an interface language sets the writing language to match; the
+   writing language can then be changed on its own, so the button names both when they differ. Every text field
+   follows the writing language (useTyping). Ctrl+G switches the writing language from anywhere; switching to a
+   language typed in English letters says how, once per switch. */
 export function LanguageMenu({ platform }) {
   const [lang, setLang] = useWritingLang()
+  const [ui] = useInterfaceLang()
   const [open, setOpen] = useState(false)
   const ref = useRef()
   const toast = useToast()
   const m = platform === 'mobile'
   useDismiss(ref, open, () => setOpen(false))
+  const howTo = l => t('Type it in English letters, like {example}, and each word turns into {lang}.', { example: l.example, lang: langName(l), inLang: inLang(l) })
   const pick = id => {
     setOpen(false)
     if (id === lang.id) return
     setLang(id)
     const l = LANGUAGES.find(x => x.id === id)
-    toast(l.transliterate
-      ? 'Writing in ' + l.name + '. Type it in English letters, like ' + l.example + ', and each word turns into ' + l.name + (m ? '.' : '. Ctrl+G switches back.')
-      : 'Writing in ' + l.label + '.')
+    toast(t('Writing {inLang}.', { inLang: inLang(l) }) + (l.transliterate ? ' ' + howTo(l) + (m ? '' : ' ' + t('Ctrl+G switches back.')) : ''))
+  }
+  const pickUi = id => {
+    setOpen(false)
+    if (id === ui.id && id === lang.id) return
+    setInterfaceLang(id)
+    setLang(id)
+    const l = LANGUAGES.find(x => x.id === id)
+    toast(t('Dog-Ear is now {inLang}.', { inLang: inLang(l) }) + (l?.transliterate ? ' ' + t('Notes are written {inLang} too.', { inLang: inLang(l) }) + ' ' + howTo(l) : ''))
   }
   const pickRef = useRef(pick); pickRef.current = pick
   useEffect(() => {
@@ -255,23 +271,29 @@ export function LanguageMenu({ platform }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])  // eslint-disable-line
+  const short = l => (m && l.id === 'en' ? 'EN' : l.label)
+  const item = (l, on, onPick) => (
+    <MenuItem key={l.id} role="menuitemradio" aria-checked={on} onClick={() => onPick(l.id)} style={{ gap: 10 }}>
+      <span lang={l.id} style={{ flex: 1 }}>{l.label}{l.name && <span lang="en" style={{ color: 'var(--text-muted)' }}> · {l.name}</span>}</span>
+      {on && <Icon name="check" size={16} />}
+    </MenuItem>
+  )
   return (
     <div ref={ref} style={{ position: 'relative', flex: 'none' }}>
       <button type="button" className="de-acct" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}
-        aria-label={'Writing in ' + (lang.name || lang.label) + '. Change the writing language'} style={m ? { padding: '0 10px', gap: 6 } : null}>
-        <span lang={lang.id}>{m && lang.id === 'en' ? 'EN' : lang.label}</span><Icon name="chevron-down" size={12} />
+        aria-label={t('Dog-Ear {inUi}, writing {inLang}. Change the language', { inUi: inLang(ui), inLang: inLang(lang) })} style={m ? { padding: '0 10px', gap: 6 } : null}>
+        <span lang={ui.id}>{short(ui)}</span>
+        {lang.id !== ui.id && <span lang={lang.id} style={{ color: 'var(--text-muted)' }}>/ {short(lang)}</span>}
+        <Icon name="chevron-down" size={12} />
       </button>
       {open && (
-        <Menu header="Write in">
-          {LANGUAGES.map(l => (
-            <MenuItem key={l.id} role="menuitemradio" aria-checked={l.id === lang.id} onClick={() => pick(l.id)} style={{ gap: 10 }}>
-              <span lang={l.id} style={{ flex: 1 }}>{l.label}{l.name && <span style={{ color: 'var(--text-muted)' }}> · {l.name}</span>}</span>
-              {l.id === lang.id && <Icon name="check" size={16} />}
-            </MenuItem>
-          ))}
+        <Menu header={t('Show Dog-Ear in')} style={{ minWidth: 220 }}>
+          {INTERFACES.map(l => item(l, l.id === ui.id, pickUi))}
+          <div className="de-menu__head" style={{ borderTop: '1px solid var(--divider)', marginTop: 4 }}>{t('Write in')}</div>
+          {LANGUAGES.map(l => item(l, l.id === lang.id, pick))}
           {lang.transliterate && (
             <div style={{ ...muted, fontSize: 12, padding: '8px 12px 6px', borderTop: '1px solid var(--divider)', marginTop: 4, maxWidth: 240 }}>
-              Type {lang.name} in English letters, like {lang.example}. Google converts each word as you type{m ? '.' : '. Ctrl+G switches language.'}
+              {t('Type {lang} in English letters, like {example}. Google converts each word as you type.', { lang: langName(lang), example: lang.example })}{m ? '' : ' ' + t('Ctrl+G switches the writing language.')}
             </div>
           )}
         </Menu>
